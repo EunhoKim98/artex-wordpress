@@ -13,6 +13,7 @@
 | Ego Lite 작업 브라우저 | Windows Ego Lite의 작업별 프로필·프록시·라이브 화면 연동. 키보드·마우스 입력 순서 보장, 탐색 오류·승인 안내, 종료 상태 정리. Playwright MCP 인터페이스 유지 | [Ego 연동](docs/ego-browser.ko.md) |
 | ChatGPT 구독 OAuth | System → LLM에서 ChatGPT 로그인, 계정의 모델 조회, 연결 테스트와 모델 프로필 등록 지원 | [OAuth 설정](docs/chatgpt-subscription.md) |
 | 모든 에이전트의 스킬 기본 선택 | Auto를 포함한 모든 에이전트에 모든 스킬을 기본 활성화. 새 스킬·새 에이전트에도 적용하며, 수동 체크 해제는 재시작 후에도 유지 | [스킬 설정 화면](http://127.0.0.1:8787/system/skills/) |
+| Wordfence Resourceful 연구 제한 | Planner가 매 회차 필수 스킬을 실제 호출하고, 공식 플러그인 메타데이터와 정책 사전 판정을 통과한 작업만 배정. 현재 기간에는 High Threat만 허용하며 SQLi·XXE는 보류 | [정책과 운영](docs/wordfence-resourceful.ko.md) |
 | 후보·증거·중복 판정 | 후보 종결 근거와 재개 조건, 결함 식별 정보와 코드 위치 보존. HTTP 메서드 및 WordPress `action`을 구분해 중복 병합 보완 | [구현 내용](docs/strix-adoption-implementation.ko.md) |
 | 변경분 검사와 평가 | quick/standard/deep 실행 프로필, Git 변경분 검사 CLI, SARIF 내보내기, 수정 전후 검증, 반복 평가 실행기와 CI 예제 추가 | [구현·사용법](docs/strix-adoption-implementation.ko.md), [CI 예제](scripts/ci/artex-review.yml.example) |
 
@@ -66,6 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\testbed\wordpress\lab.ps1 
 - [WordPress 테스트베드 운영](testbed/wordpress/README.md)
 - [Ego Lite 작업 브라우저](docs/ego-browser.ko.md)
 - [ChatGPT 구독 OAuth](docs/chatgpt-subscription.md)
+- [Wordfence Resourceful 필수 스킬·사전 판정](docs/wordfence-resourceful.ko.md)
 - [Strix 비교 계획](docs/strix-comparison-adoption-plan.ko.md) · [구현 내용](docs/strix-adoption-implementation.ko.md)
 - [반복 평가 도구](scripts/benchmark/README.md) · [에이전트 실행 격리](docs/SANDBOX.md)
 

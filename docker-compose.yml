@@ -74,6 +74,7 @@ services:
       - capture-net
     environment:
       ARTEX_CHATGPT_CALLBACK_PORT: "1459"
+      ARTEX_WORDPRESS_BOUNTY: ${ARTEX_WORDPRESS_BOUNTY:-required}
       # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
       # value with / ? % @ : or a space still connects. ARTEX_PG_DSN, when set,
       # would override these and is responsible for its own escaping.

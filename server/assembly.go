@@ -12,6 +12,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/internal/wordfencepolicy"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
@@ -46,6 +47,10 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		}
 	}
 	agent.SetToolAugment(func(ctx context.Context, agentKey string) ([]actool.CoreTool, agent.DeferredInfo, func()) {
+		var requiredSkills []string
+		if agentKey == "planner" && agent.WordfenceBountyRequired() {
+			requiredSkills = []string{wordfencepolicy.SkillName}
+		}
 		ssrfGuidance := ssrfVerificationGuidance(pg)
 		// The run's identity for the shared browser's lease & profile isolation (sharedbrowser_guard.go).
 		browserRunInfo := agent.RunInfoFrom(ctx)
@@ -54,7 +59,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		var browserRevokes []func()
 		a, err := pg.GetAgentByKey(agentKey)
 		if err != nil || a == nil {
-			return nil, agent.DeferredInfo{SSRFVerificationGuidance: ssrfGuidance}, nil
+			return nil, agent.DeferredInfo{SSRFVerificationGuidance: ssrfGuidance, RequiredSkills: requiredSkills}, nil
 		}
 		var extra []actool.CoreTool
 
@@ -332,6 +337,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		slices.Sort(allNames)
 		slices.Sort(globalNames)
 		def := agent.DeferredInfo{
+			RequiredSkills: requiredSkills,
 			BrowserGuidance: func() string {
 				if browser != nil && browser.cfg.Ego != nil {
 					return egoBrowserGuidance

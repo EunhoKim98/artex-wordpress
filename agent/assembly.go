@@ -18,6 +18,7 @@ import (
 // UnlockSkill unlocks a named skill's MCPs — hosts call it to rebuild the unlock set
 // from history on a resumed session (design doc C2).
 type DeferredInfo struct {
+	RequiredSkills           []string // host-enforced planner bootstrap; unavailable skill stops planning
 	BrowserGuidance          string
 	DNSLogGuidance           string            // code-owned global callback policy, independent of skills
 	SSRFVerificationGuidance string            // operator-configured verification destination, independent of skills

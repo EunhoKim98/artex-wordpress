@@ -40,6 +40,8 @@ var noTargetTools = strSet(
 	// taxonomy lookup: the input is an id or a keyword, never a connection
 	"knowledge_lookup",
 	"cve_lookup",
+	// Fixed official metadata sources only; lab_url describes a future owned lab connection.
+	"wordfence_scope_check",
 	// reads a saved or recorded API description: target_url says what it is about, nothing is sent
 	"ingest_openapi_surface",
 	// cross-task orchestration, findings and retests (server)

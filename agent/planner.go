@@ -15,6 +15,7 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/internal/wordfencepolicy"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
@@ -864,6 +865,17 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
 	tools, def, cleanup := AugmentTools(WithToolQuery(ctx, plannerToolQuery(goal, triggers)), "planner", base)
 	defer cleanup()
+	if WordfenceBountyRequired() && !slices.Contains(def.RequiredSkills, wordfencepolicy.SkillName) {
+		def.RequiredSkills = append(def.RequiredSkills, wordfencepolicy.SkillName)
+	}
+	requiredSkills, skillErr := loadRequiredSkills(ctx, tools, def.RequiredSkills, emit)
+	if skillErr != nil {
+		return false, "", skillErr
+	}
+	if slices.Contains(def.RequiredSkills, wordfencepolicy.SkillName) {
+		tools = wordfencePlanningTools(tools, wordfencepolicy.NewService().Check)
+		def.Deferred, def.GlobalNames, def.Unlock = nil, nil, nil
+	}
 	// The key situation (just-finished intents + the pre-fetched full graph) goes into
 	// [this round's user input] (see input below); the system prompt keeps only the
 	// static planning body. Moving it out keeps the system prompt stable across rounds,
@@ -912,6 +924,7 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	taskDir := ensureRunDir(p.workDir, taskID, 0)
 	ctx = intercept.WithReviewContext(ctx, taskDir, intercept.ReviewBackground{})
 	sysBody := plannerSystemWithMode(goal, p.workDir, taskDir, compactView)
+	sysBody += requiredSkills
 	sysBody += plannerSearchNotice(sysBody, tools)
 	constraints := ""
 	if p.wantConstraints() {
@@ -935,16 +948,21 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		Provider:        observedProvider,
 		SystemPrompt:    system,
 		DynamicBoundary: boundary,
-		Tools:           withWebFetch(ctx, tools, p.proxyAddr, p.proxyCACert), // WebFetch: route through the recording proxy for traceability; load the proxy CA to verify MITM-re-signed HTTPS certs; every redirect hop is gated
-		DeferredTools:   def.Deferred,
-		UnlockSet:       def.Unlock,
-		PermissionMode:  permission.ModeBypass,
-		BashEnv:         append(proxyEnvForTask(p.proxyAddr, p.proxyCACert, taskID), taskEnv(taskID)), // Bash subcommands go through the proxy + trust its CA by default
-		WorkingDir:      taskDir,                                                                      // the main run directory <workDir>/tasks/<taskID>/main
-		ToolOutputDir:   TaskToolOutputDir(p.workDir, taskID, taskDir),
-		MaxTurns:        p.turnCap(ctx), // 0 = unlimited; clamped by task turn budget and forced wrap-up cap
-		MaxDuration:     maxDur,         // 0=unlimited; with a deadline = time remaining until it
-		Compaction:      compactionConfig(p.compactionWindow()),
+		Tools: func() []actool.CoreTool {
+			if slices.Contains(def.RequiredSkills, wordfencepolicy.SkillName) {
+				return tools
+			}
+			return withWebFetch(ctx, tools, p.proxyAddr, p.proxyCACert)
+		}(),
+		DeferredTools:  def.Deferred,
+		UnlockSet:      def.Unlock,
+		PermissionMode: permission.ModeBypass,
+		BashEnv:        append(proxyEnvForTask(p.proxyAddr, p.proxyCACert, taskID), taskEnv(taskID)), // Bash subcommands go through the proxy + trust its CA by default
+		WorkingDir:     taskDir,                                                                      // the main run directory <workDir>/tasks/<taskID>/main
+		ToolOutputDir:  TaskToolOutputDir(p.workDir, taskID, taskDir),
+		MaxTurns:       p.turnCap(ctx), // 0 = unlimited; clamped by task turn budget and forced wrap-up cap
+		MaxDuration:    maxDur,         // 0=unlimited; with a deadline = time remaining until it
+		Compaction:     compactionConfig(p.compactionWindow()),
 		// Planning todos shared across wake-ups: keep the serial chain across rounds (the session is new; the store isn't).
 		Todos: p.todoFor(ts.ID()),
 		// Hitting [this round's] turn budget → the SDK runs wrap-up: land what this round
