@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/i18n";
 import { api, openSSE } from "@/lib/api";
+import { createBrowserInputQueue } from "@/lib/browser-input-queue";
 import { MOCK } from "@/lib/mock/enabled";
 import type { SharedBrowserAction, SharedBrowserInput, SharedBrowserStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,7 @@ export default function SharedBrowserPage() {
   const viewRef = React.useRef<HTMLDivElement>(null);
   const imgRef = React.useRef<HTMLImageElement>(null);
   const queue = React.useRef<SharedBrowserInput[]>([]);
+  const [sendInput] = React.useState(() => createBrowserInputQueue(api.browserInput));
   const flushTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressed = React.useRef(false);
   const lastMove = React.useRef(0);
@@ -153,12 +155,10 @@ export default function SharedBrowserPage() {
     const events = queue.current;
     queue.current = [];
     if (!events.length) return;
-    api
-      .browserInput(events)
-      .catch((e: unknown) =>
-        dispatch({ type: "request/failed", key: "control", error: e instanceof Error ? e.message : String(e) }),
-      );
-  }, []);
+    sendInput(events).catch((e: unknown) =>
+      dispatch({ type: "request/failed", key: "control", error: e instanceof Error ? e.message : String(e) }),
+    );
+  }, [sendInput]);
   const send = React.useCallback(
     (ev: SharedBrowserInput) => {
       queue.current.push(ev);
@@ -265,15 +265,18 @@ export default function SharedBrowserPage() {
         </span>
         {status.error && <span className="text-red-600 dark:text-red-400">{status.error}</span>}
         {status.provider === "ego" && (
-          <Input
-            type="text"
-            inputMode="numeric"
-            aria-label={t("Task ID")}
-            placeholder={t("Task ID")}
-            value={taskID}
-            onChange={(e) => setTaskID(e.target.value)}
-            className="max-w-40"
-          />
+          <>
+            <span>{t("Enter the Task ID whose browser and approved targets you want to use.")}</span>
+            <Input
+              type="text"
+              inputMode="numeric"
+              aria-label={t("Task ID")}
+              placeholder={t("Task ID")}
+              value={taskID}
+              onChange={(e) => setTaskID(e.target.value)}
+              className="max-w-40"
+            />
+          </>
         )}
         <Button
           size="sm"
@@ -451,7 +454,14 @@ export default function SharedBrowserPage() {
         </div>
       )}
 
-      {error && <div className="text-sm text-red-600 dark:text-red-400">{error}</div>}
+      {error && (
+        <div className="space-y-1 text-sm" role="alert">
+          <p className="text-red-600 dark:text-red-400">{error}</p>
+          <a className="underline underline-offset-4" href="/system/intercept/approvals/">
+            {t("Review pending target approvals")}
+          </a>
+        </div>
+      )}
 
       {status.enabled && (
         <div

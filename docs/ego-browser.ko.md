@@ -82,6 +82,19 @@ Chromium으로 자동 전환하지 않는다. 에이전트에게도 private `pla
 
 ## 연결 확인
 
+Function → Browser에서 Task ID를 지정해 시작한 뒤 대상 주소를 입력한다.
+Task Scope의 `exact_host` 등록은 네트워크 범위를 허용하지만 대상 승인 핀을
+대체하지 않는다. 최초 탐색이 502로 실패하면 **System → Intercept → Approvals**에서
+같은 작업·호스트·포트의 요청을 확인해 승인한 다음 Reload한다. WordPress 실습
+대상은 `host.docker.internal:8880`이며 전체 호스트·포트를 허용할 필요는 없다.
+`lab.ps1 connect`의 `browser_pin_ready`로 현재 주소에 대한 핀을 확인할 수 있다.
+
+탐색의 CDP `errorText`는 화면 오류로 표시하고 승인 화면 링크를 제공한다.
+브라우저가 종료되면 라이브 프레임·탭·작업 프로필·운영자/에이전트 제어권을
+정리하고 연결된 화면에 새 상태를 전송한다.
+라이브 뷰의 키보드·마우스 입력 배치는 앞선 전송이 끝난 뒤 다음 요청을 보내므로
+지연된 요청 때문에 글자나 클릭 순서가 바뀌지 않는다. 실패한 입력을 자동 재전송하지는 않는다.
+
 브리지를 실행한 Windows PowerShell에서 키를 출력하지 않고 상태를 확인한다.
 
 ```powershell
@@ -103,6 +116,10 @@ Invoke-RestMethod http://127.0.0.1:9477/v1/health -Headers @{ Authorization = "B
 실패한 경우 일반 Chrome으로 대체해서 성공으로 기록하지 않는다.
 
 ## 자동 검증
+
+라이브 입력의 순서 보장과 WordPress 연결 도구의 핀 상태 검사는 각각
+`web` 디렉터리의 `node --import ./scripts/register-alias.mjs --test src/lib/browser-input-queue.test.mjs`, 저장소 루트의
+`powershell -NoProfile -ExecutionPolicy Bypass -File testbed/wordpress/connect.test.ps1`로 실행한다.
 
 ```sh
 go test -race ./internal/egobridge

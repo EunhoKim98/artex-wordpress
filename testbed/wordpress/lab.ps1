@@ -136,6 +136,18 @@ function Get-ArtexScope {
     return Get-Content -Raw -LiteralPath (Join-Path $LabDir 'runtime/artex-scope.json') | ConvertFrom-Json
 }
 
+function Get-ArtexBrowserPinReady($Base, $Headers, $Scope) {
+    $target = [Uri]$Scope.target_url
+    $addresses = @($Scope.scope_cidrs | ForEach-Object { $_ -replace '/32:\d+$', '' })
+    $response = Invoke-RestMethod -Uri "$Base/api/tasks/$TaskId/target-pins" -Headers $Headers
+    foreach ($pin in $response.pins) {
+        if ($pin.status -eq 'active' -and $pin.host -eq $target.Host -and $pin.port -eq $target.Port) {
+            foreach ($ip in $pin.pinned_ips) { if ($ip -in $addresses) { return $true } }
+        }
+    }
+    return $false
+}
+
 function Connect-ArtexTask {
     if ($TaskId -le 0) { throw 'Supply -TaskId with the ARTEX task to connect to this lab.' }
     $scope = Get-ArtexScope
@@ -161,7 +173,11 @@ function Connect-ArtexTask {
     $actual = Invoke-RestMethod -Uri "$base/api/tasks/$TaskId/egress" -Headers $headers
     foreach ($value in $scope.scope_domains) { if ($value -notin $actual.domains) { throw 'ARTEX did not confirm the lab domain scope.' } }
     foreach ($value in $scope.scope_cidrs) { if ($value -notin $actual.cidrs) { throw 'ARTEX did not confirm the lab IP scope.' } }
-    $result = [ordered]@{ task_id = $TaskId; artex_url = $base; target_url = $scope.target_url; scope_registered = $true }
+    $pinReady = Get-ArtexBrowserPinReady $base $headers $scope
+    if (!$pinReady) {
+        Write-Warning "Network scope is registered, but the browser target pin is missing, revoked, or stale. In Function > Browser, start Task ID $TaskId and navigate to $($scope.target_url). Approve only this lab host and port at $base/system/intercept/approvals/, then reload and run connect again."
+    }
+    $result = [ordered]@{ task_id = $TaskId; artex_url = $base; target_url = $scope.target_url; scope_registered = $true; browser_pin_ready = $pinReady }
     $json = $result | ConvertTo-Json
     Write-Utf8 (Join-Path $LabDir 'runtime/artex-connection.json') ($json + "`n")
     $json

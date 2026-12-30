@@ -83,7 +83,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\testbed\wordpress\lab.ps1 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\testbed\wordpress\lab.ps1 verify
 ```
 
-`connect`는 선택한 작업의 WordPress 호스트/IP와 지정 포트만 승인하고 결과를 다시 조회하여 확인합니다. 작업을 시작하거나 전역 네트워크 정책을 바꾸지 않습니다. `verify`는 기본 포트 구성을 기준으로 WordPress → ARTEX의 공개 상태 확인, ARTEX 패널 → WordPress, 패널 → runner, 실제 임시 워커 → egress 프록시 → WordPress REST 요청을 검사합니다. 같은 워커에서 관련 없는 ARTEX 관리 포트(8787)가 거절되는지도 확인한 뒤 임시 워커·프록시·네트워크를 제거합니다. 모델 호출이나 취약점 스캔은 실행하지 않습니다. ARTEX의 Compose 프로젝트명이 다르면 `verify -ArtexProject 프로젝트명`을 사용하세요.
+`connect`는 선택한 작업의 WordPress 호스트/IP와 지정 포트만 네트워크 범위에 등록하고 결과를 다시 조회합니다. 브라우저에 필요한 활성 대상 승인 핀이 같은 호스트·포트와 현재 Docker 호스트 IP를 포함하는지도 검사하여 `browser_pin_ready`로 표시합니다. 핀이 없거나 철회됐거나 IP가 바뀌었다면 경고를 출력합니다. 작업을 시작하거나 전역 네트워크 정책을 바꾸지 않습니다.
+
+**네트워크 범위 등록과 브라우저의 대상 승인은 별개입니다.** 최초 연결에서는 다음 순서로 진행합니다.
+
+1. Function → Browser에서 해당 **Task ID**를 입력하고 Start browser를 누릅니다.
+2. 주소창에 `http://host.docker.internal:8880/wp-login.php`를 입력합니다.
+3. 대상 승인 핀이 없다면 처음 탐색은 차단됩니다. [승인 화면](http://127.0.0.1:8787/system/intercept/approvals/)에서 해당 작업의 `host.docker.internal:8880` 요청만 승인합니다.
+4. Browser 화면에서 Reload를 누릅니다. `connect -TaskId 작업번호`를 다시 실행해 `browser_pin_ready: true`를 확인할 수 있습니다.
+
+호스트 전체나 모든 포트를 승인할 필요는 없습니다. 대상 핀 철회 후에는 브라우저가 다시 승인을 요구합니다. Docker 호스트 IP가 바뀌었다면 범위를 갱신하고 대상 승인도 새 주소로 갱신하세요.
+
+`verify`는 기본 포트 구성을 기준으로 WordPress → ARTEX의 공개 상태 확인, ARTEX 패널 → WordPress, 패널 → runner, 실제 임시 워커 → egress 프록시 → WordPress REST 요청을 검사합니다. 같은 워커에서 관련 없는 ARTEX 관리 포트(8787)가 거절되는지도 확인한 뒤 임시 워커·프록시·네트워크를 제거합니다. **이 검사는 Ego 브라우저의 대상 승인이나 화면 동작까지 보장하지 않습니다.** 모델 호출이나 취약점 스캔은 실행하지 않습니다. ARTEX의 Compose 프로젝트명이 다르면 `verify -ArtexProject 프로젝트명`을 사용하세요.
 
 ARTEX 코드와 이 테스트베드의 Compose·초기화·관리·연결 검사 코드는 같은 `artex-wordpress` GitHub 저장소에 있습니다. 새 체크아웃에서는 ARTEX의 기본 Docker 배포를 시작한 뒤 위의 `lab.ps1 start`, `connect`, `verify` 순서로 구성할 수 있습니다. `.env`, 계정 파일, 플러그인 ZIP, DB/파일 스냅샷과 생성된 실행 결과는 Git 및 ARTEX 이미지 빌드 컨텍스트에서 제외됩니다.
 

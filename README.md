@@ -9,8 +9,8 @@
 | 영역 | 반영 내용 | 상세 문서 |
 | --- | --- | --- |
 | WordPress 테스트베드 | WordPress·MariaDB·WP-CLI·Mailpit을 별도 Docker 환경으로 구성. 플러그인 ZIP/슬러그/버전별 설치·삭제, 역할별 계정, 파일·DB 스냅샷·복원·초기화 지원 | [테스트베드 가이드](testbed/wordpress/README.md) |
-| ARTEX ↔ WordPress 연결 | 작업별 호스트·IP·포트 범위 등록, 패널·워커·egress 프록시를 통한 실제 통신 검사. Docker Desktop에서 패널과 runner의 작업 파일 공유 수정 | [연결 및 검증](testbed/wordpress/README.md#artex에서-사용) |
-| Ego Lite 작업 브라우저 | Windows에 설치된 Ego Lite를 ARTEX 작업 브라우저로 연결. 작업별 프로필, 프록시 경유 트래픽 수집, 라이브 화면 지원. Playwright MCP 도구 인터페이스는 유지 | [Ego 연동](docs/ego-browser.ko.md) |
+| ARTEX ↔ WordPress 연결 | 작업별 호스트·IP·포트 범위 등록과 브라우저 대상 승인 핀 점검, 패널·워커·egress 프록시 통신 검사. Docker Desktop의 작업 파일 공유 수정 | [연결 및 검증](testbed/wordpress/README.md#artex에서-사용) |
+| Ego Lite 작업 브라우저 | Windows Ego Lite의 작업별 프로필·프록시·라이브 화면 연동. 키보드·마우스 입력 순서 보장, 탐색 오류·승인 안내, 종료 상태 정리. Playwright MCP 인터페이스 유지 | [Ego 연동](docs/ego-browser.ko.md) |
 | ChatGPT 구독 OAuth | System → LLM에서 ChatGPT 로그인, 계정의 모델 조회, 연결 테스트와 모델 프로필 등록 지원 | [OAuth 설정](docs/chatgpt-subscription.md) |
 | 모든 에이전트의 스킬 기본 선택 | Auto를 포함한 모든 에이전트에 모든 스킬을 기본 활성화. 새 스킬·새 에이전트에도 적용하며, 수동 체크 해제는 재시작 후에도 유지 | [스킬 설정 화면](http://127.0.0.1:8787/system/skills/) |
 | 후보·증거·중복 판정 | 후보 종결 근거와 재개 조건, 결함 식별 정보와 코드 위치 보존. HTTP 메서드 및 WordPress `action`을 구분해 중복 병합 보완 | [구현 내용](docs/strix-adoption-implementation.ko.md) |

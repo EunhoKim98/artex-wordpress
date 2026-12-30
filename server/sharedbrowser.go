@@ -706,12 +706,7 @@ func (b *sharedBrowser) watch(cmd *exec.Cmd, conn *cdpConn, exited <-chan struct
 		remoteStop, b.remoteStop = b.remoteStop, nil
 		b.conn, b.cmd = nil, nil
 		proxyToClose, b.cdpProxy = b.cdpProxy, nil
-		b.pages = map[string]*sbPage{}
-		b.sessions = map[string]string{}
-		b.captcha = map[string]sbCaptcha{}
-		b.viewed, b.castSess = "", ""
-		b.operator = false
-		b.operatorSince = time.Time{}
+		b.clearLiveStateLocked()
 		if b.parent.Err() == nil {
 			log.Printf("[browser] shared browser stopped")
 		}
@@ -744,6 +739,23 @@ func (b *sharedBrowser) stopLocked() {
 	if remoteStop != nil {
 		remoteStop()
 	}
+	b.mu.Lock()
+	b.clearLiveStateLocked()
+	b.mu.Unlock()
+	b.broadcastStatus()
+}
+
+// Caller holds mu. A closed process must not retain a frame, tab, or driver.
+func (b *sharedBrowser) clearLiveStateLocked() {
+	b.pages = map[string]*sbPage{}
+	b.sessions = map[string]string{}
+	b.captcha = map[string]sbCaptcha{}
+	b.viewed, b.castSess, b.profileScope = "", "", ""
+	b.pinned, b.operator = false, false
+	b.operatorSince = time.Time{}
+	b.frameW, b.frameH, b.last = 0, 0, nil
+	b.lease = sbLease{}
+	b.acks = map[string]time.Time{}
 }
 
 // Stop closes the browser; the profile stays on disk.
@@ -1261,7 +1273,16 @@ func (b *sharedBrowser) Navigate(ctx context.Context, action, target string) err
 		if u == "" {
 			return errors.New("empty address")
 		}
-		_, err = conn.Call(ctx, sid, "Page.navigate", map[string]any{"url": u})
+		var raw json.RawMessage
+		raw, err = conn.Call(ctx, sid, "Page.navigate", map[string]any{"url": u})
+		if err == nil {
+			var result struct {
+				ErrorText string `json:"errorText"`
+			}
+			if err = json.Unmarshal(raw, &result); err == nil && result.ErrorText != "" {
+				err = fmt.Errorf("browser navigation failed: %s; review pending target approvals and the task's network scope, then reload", result.ErrorText)
+			}
+		}
 	case "back":
 		_, err = conn.Call(ctx, sid, "Runtime.evaluate", map[string]any{"expression": "history.back()"})
 	case "forward":
