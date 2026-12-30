@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 
 import { initSharedBrowserPageState, sharedBrowserPageReducer } from "./_state/shared-browser-page.reducer";
 
-// The shared browser: the same Chromium the agents drive through the browser MCP.
+// The shared browser is the same task browser the agents drive through MCP.
 // The page shows its viewed tab live (CDP screencast frames over SSE). Take over to
 // solve a CAPTCHA, enter an OTP or sign in; the agent's browser tools wait while
 // you hold control, and continue in the same tab with the same cookies after
@@ -70,6 +70,8 @@ function tabLabel(tab: { title: string; url: string }): string {
 export default function SharedBrowserPage() {
   const [state, dispatch] = React.useReducer(sharedBrowserPageReducer, EMPTY, initSharedBrowserPageState);
   const { status, frame, connected } = state;
+  const [taskID, setTaskID] = React.useState("");
+  const validTaskID = /^[1-9][0-9]*$/.test(taskID) && Number.isSafeInteger(Number(taskID));
   const { value: address, editing: editingAddress } = state.address;
   const { pending: busy, error } = state.requests.control;
 
@@ -262,7 +264,22 @@ export default function SharedBrowserPage() {
           )}
         </span>
         {status.error && <span className="text-red-600 dark:text-red-400">{status.error}</span>}
-        <Button size="sm" disabled={busy} onClick={() => void run(() => api.browserStart())}>
+        {status.provider === "ego" && (
+          <Input
+            type="text"
+            inputMode="numeric"
+            aria-label={t("Task ID")}
+            placeholder={t("Task ID")}
+            value={taskID}
+            onChange={(e) => setTaskID(e.target.value)}
+            className="max-w-40"
+          />
+        )}
+        <Button
+          size="sm"
+          disabled={busy || (status.provider === "ego" && !validTaskID)}
+          onClick={() => void run(() => api.browserStart(status.provider === "ego" ? Number(taskID) : undefined))}
+        >
           {busy ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5" />}
           {t("Start browser")}
         </Button>
@@ -282,6 +299,7 @@ export default function SharedBrowserPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {status.provider === "ego" && <Badge variant="outline">Ego Lite</Badge>}
           {holder === "operator" && (
             <Badge className="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300">
               <HandIcon className="size-3" />

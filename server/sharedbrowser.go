@@ -70,6 +70,7 @@ const (
 
 // sharedBrowserConfig is how the shared browser is launched.
 type sharedBrowserConfig struct {
+	Ego *egoBrowserConfig
 	// Executable is the Chromium binary. Empty: discovered at first launch.
 	Executable string
 	// ProfileDir is the root directory under which per-task / per-session
@@ -128,6 +129,7 @@ func (l sbLease) activeLocked(now time.Time) bool {
 
 // SharedBrowserStatus is the state the live view shows.
 type SharedBrowserStatus struct {
+	Provider     string     `json:"provider"`
 	Enabled      bool       `json:"enabled"`
 	Headed       bool       `json:"headed"`
 	Running      bool       `json:"running"`
@@ -154,6 +156,7 @@ type sharedBrowser struct {
 
 	mu                sync.Mutex
 	cmd               *exec.Cmd
+	remoteStop        func()
 	conn              *cdpConn
 	cdpProxy          *cdpProxy
 	profileScope      string // isolated per-task / per-session scope
@@ -435,6 +438,9 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 // policy proxy is mandatory and missing taskID, factory, or proxy fails closed.
 func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath, holder, taskID string) error {
 	taskID = strings.TrimSpace(taskID)
+	if b.cfg.Ego != nil && (taskID == "" || taskID == "0" || b.cfg.TaskProxy == nil) {
+		return errors.New("Ego requires a task-scoped policy proxy")
+	}
 	if agent.SandboxRequired() {
 		if taskID == "" || taskID == "0" {
 			return errors.New("task browser proxy: ARTEX_SANDBOX=required requires a task-scoped browser proxy")
@@ -466,8 +472,8 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 		return fmt.Errorf("task browser proxy: %w", err)
 	}
 	if tp == nil {
-		if agent.SandboxRequired() {
-			return errors.New("task browser proxy: ARTEX_SANDBOX=required refuses to launch shared browser without a task policy proxy")
+		if agent.SandboxRequired() || b.cfg.Ego != nil {
+			return errors.New("task browser proxy: configured provider refuses to launch shared browser without a task policy proxy")
 		}
 		if err := b.Ensure(ctx, scope, proxy, caCertPath, holder); err != nil {
 			return err
@@ -527,6 +533,9 @@ var errSharedBrowserHeadedNoDisplay = errors.New("shared browser headed mode req
 // display: silently falling back to headless would hide why an interactive
 // login fails during operator take-over.
 func (b *sharedBrowser) requireHeadedDisplay() error {
+	if b.cfg.Ego != nil {
+		return nil
+	}
 	if !b.cfg.Headed {
 		return nil
 	}
@@ -563,6 +572,9 @@ func sharedBrowserProcessEnv(p ExecPrivilege, headed bool) []string {
 }
 
 func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string) error {
+	if b.cfg.Ego != nil {
+		return b.launchEgo(ctx, scope, proxy, caSPKI)
+	}
 	if err := b.requireHeadedDisplay(); err != nil {
 		return err
 	}
@@ -684,12 +696,14 @@ func (b *sharedBrowser) watch(cmd *exec.Cmd, conn *cdpConn, exited <-chan struct
 	case <-b.parent.Done():
 	}
 	conn.Close()
-	if cmd.Process != nil {
+	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
 	b.mu.Lock()
 	var proxyToClose *cdpProxy
+	var remoteStop func()
 	if b.conn == conn {
+		remoteStop, b.remoteStop = b.remoteStop, nil
 		b.conn, b.cmd = nil, nil
 		proxyToClose, b.cdpProxy = b.cdpProxy, nil
 		b.pages = map[string]*sbPage{}
@@ -706,13 +720,16 @@ func (b *sharedBrowser) watch(cmd *exec.Cmd, conn *cdpConn, exited <-chan struct
 	if proxyToClose != nil {
 		proxyToClose.Close()
 	}
+	if remoteStop != nil {
+		remoteStop()
+	}
 	b.broadcastStatus()
 }
 
 func (b *sharedBrowser) stopLocked() {
 	b.mu.Lock()
-	conn, cmd, prx := b.conn, b.cmd, b.cdpProxy
-	b.conn, b.cmd, b.cdpProxy = nil, nil, nil
+	conn, cmd, prx, remoteStop := b.conn, b.cmd, b.cdpProxy, b.remoteStop
+	b.conn, b.cmd, b.cdpProxy, b.remoteStop = nil, nil, nil, nil
 	b.mu.Unlock()
 	if prx != nil {
 		prx.Close()
@@ -723,6 +740,9 @@ func (b *sharedBrowser) stopLocked() {
 	}
 	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
+	}
+	if remoteStop != nil {
+		remoteStop()
 	}
 }
 
@@ -1001,7 +1021,11 @@ func (b *sharedBrowser) Status() SharedBrowserStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	st := SharedBrowserStatus{Enabled: true, Headed: b.cfg.Headed, Running: b.conn != nil, Error: b.lastErr, ProfileScope: b.profileScope, Viewed: b.viewed,
+	provider := "chromium"
+	if b.cfg.Ego != nil {
+		provider = "ego"
+	}
+	st := SharedBrowserStatus{Provider: provider, Enabled: true, Headed: b.cfg.Headed, Running: b.conn != nil, Error: b.lastErr, ProfileScope: b.profileScope, Viewed: b.viewed,
 		Operator: b.operatorActiveLocked(now), Width: sharedBrowserWidth, Height: sharedBrowserHeight, Tabs: []sbPage{}}
 	for _, p := range b.pages {
 		st.Tabs = append(st.Tabs, *p)

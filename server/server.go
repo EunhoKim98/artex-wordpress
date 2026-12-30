@@ -79,6 +79,7 @@ type Server struct {
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).
 	browser                  *sharedBrowser
+	egoBrowser               *egoBrowserConfig
 	sharedBrowserOn          bool
 	sharedBrowserHeaded      bool
 	sharedBrowserLockTimeout time.Duration
@@ -311,7 +312,13 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	for _, o := range opts {
 		o(s)
 	}
-	if s.sharedBrowserOn && s.sharedBrowserHeaded && strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
+	s.egoBrowser = egoBrowserConfigFromEnv()
+	if s.egoBrowser != nil {
+		s.sharedBrowserOn = true
+		s.sharedBrowserHeaded = true
+		go func() { <-ctx.Done(); s.egoBrowser.Hub.Close() }()
+	}
+	if s.egoBrowser == nil && s.sharedBrowserOn && s.sharedBrowserHeaded && strings.TrimSpace(os.Getenv("DISPLAY")) == "" {
 		log.Fatalf("[browser] %v", errSharedBrowserHeadedNoDisplay)
 	}
 	s.engine.SetKillSwitchConfig(dataDir, s.execPriv)
@@ -400,6 +407,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		})
 		if s.sharedBrowserOn {
 			s.browser = newSharedBrowser(ctx, sharedBrowserConfig{
+				Ego:                 s.egoBrowser,
 				ProfileDir:          filepath.Join(m.dir, sharedBrowserProfileDir),
 				Priv:                s.execPriv,
 				Headed:              s.sharedBrowserHeaded,
@@ -1681,6 +1689,7 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 		securedAPI.ServeHTTP(w, r)
 	})
 	root := http.NewServeMux()
+	s.registerEgoRelayRoutes(root) // capability-token auth, independent of operator JWT
 	root.Handle("/api/", api)
 	webui := s.webuiHandler()
 	root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

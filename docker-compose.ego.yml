@@ -1,0 +1,16 @@
+# Windows Ego Lite task browser. See docs/ego-browser.ko.md.
+# docker compose -f docker-compose.yml -f docker-compose.ego.yml up -d --build
+services:
+  artex:
+    environment:
+      ARTEX_BROWSER_PROVIDER: ego
+      ARTEX_EGO_BRIDGE_URL: http://host.docker.internal:9477
+      ARTEX_EGO_CALLBACK_URL: http://127.0.0.1:8787
+      ARTEX_EGO_BRIDGE_TOKEN_FILE: /app/keys/ego-bridge.token
+    volumes:
+      - type: bind
+        source: ./keys/ego-bridge.token
+        target: /app/keys/ego-bridge.token
+        read_only: true
+        bind:
+          create_host_path: false

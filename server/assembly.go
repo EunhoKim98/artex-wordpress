@@ -349,6 +349,12 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		slices.Sort(allNames)
 		slices.Sort(globalNames)
 		def := agent.DeferredInfo{
+			BrowserGuidance: func() string {
+				if browser != nil && browser.cfg.Ego != nil {
+					return egoBrowserGuidance
+				}
+				return ""
+			}(),
 			SSRFVerificationGuidance: ssrfGuidance,
 			Deferred:                 allNames,
 			GlobalNames:              globalNames,

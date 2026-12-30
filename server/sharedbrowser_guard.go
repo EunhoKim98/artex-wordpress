@@ -465,7 +465,7 @@ func prepareSharedBrowserMCP(ctx context.Context, b *sharedBrowser, m *db.MCPSer
 		return nil, false, nil
 	}
 	if err := b.EnsureTask(ctx, scope, proxy, caCertPath, holder, taskID); err != nil {
-		if b.cfg.Headed {
+		if b.cfg.Headed || b.cfg.Ego != nil {
 			// Explicit headed mode must not silently run the stock private
 			// headless browser when the shared display/browser is unavailable.
 			logExecOnce("[browser] shared browser unavailable in headed mode, browser tools disabled: %v", err)
@@ -482,7 +482,7 @@ func prepareSharedBrowserMCP(ctx context.Context, b *sharedBrowser, m *db.MCPSer
 	}
 	endpoint, revoke, err := b.IssueMCPEndpoint(holder)
 	if err != nil {
-		if b.cfg.Headed {
+		if b.cfg.Headed || b.cfg.Ego != nil {
 			logExecOnce("[browser] shared browser unavailable in headed mode, browser tools disabled: %v", err)
 			return nil, false, nil
 		}

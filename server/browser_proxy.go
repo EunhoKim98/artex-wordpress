@@ -59,10 +59,10 @@ func browserResolveAllowedTarget(ctx context.Context, host string, gateways brow
 
 // browserProxyForTask returns a browser proxy listener dedicated to one task.
 // When traffic capture is on, it pins connections through the recording proxy.
-// When ARTEX_SANDBOX=required and traffic capture is off, it still starts a
+// When ARTEX_SANDBOX=required or Ego is selected and capture is off, it starts a
 // policy-only (non-recording) BrowserProxy enforcing browserTaskPinDial so
 // Chromium cannot bypass connect-time egress checks. Outside required sandbox
-// mode with capture off, it returns nil so the browser keeps its normal proxy
+// mode with capture off and Ego disabled, it returns nil to keep the normal proxy
 // configuration.
 func (s *Server) browserProxyForTask(taskID string) (*traffic.BrowserProxy, error) {
 	sandboxReq := agent.SandboxRequired()
@@ -80,7 +80,7 @@ func (s *Server) browserProxyForTask(taskID string) (*traffic.BrowserProxy, erro
 		return nil, nil
 	}
 	captureOn := s.m.traffic != nil && s.m.TrafficEnabled()
-	if !captureOn && !sandboxReq {
+	if !captureOn && !sandboxReq && s.egoBrowser == nil {
 		return nil, nil
 	}
 	cfg := traffic.BrowserProxyConfig{

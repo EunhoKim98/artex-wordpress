@@ -581,7 +581,8 @@ export const api = {
     }>(`/tasks/${id}/extend`, { seconds }),
   // ---- shared browser (Function → Browser) ----
   browserStatus: () => get<SharedBrowserStatus>("/browser/status").then((s) => ({ ...s, tabs: arr(s.tabs) })),
-  browserStart: () => post<SharedBrowserStatus>("/browser/start"),
+  browserStart: (taskID?: number) =>
+    post<SharedBrowserStatus>("/browser/start", taskID ? { task_id: taskID } : undefined),
   browserControl: (action: SharedBrowserAction, target?: string) =>
     post<SharedBrowserStatus>("/browser/control", { action, target: target ?? "" }),
   browserInput: (events: SharedBrowserInput[]) => post<void>("/browser/input", { events }),

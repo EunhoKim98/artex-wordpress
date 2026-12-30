@@ -18,6 +18,7 @@ import (
 // UnlockSkill unlocks a named skill's MCPs — hosts call it to rebuild the unlock set
 // from history on a resumed session (design doc C2).
 type DeferredInfo struct {
+	BrowserGuidance          string
 	DNSLogGuidance           string            // code-owned global callback policy, independent of skills
 	SSRFVerificationGuidance string            // operator-configured verification destination, independent of skills
 	FindingGuidance          string            // derived from the final permitted tools, including DB overrides

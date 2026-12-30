@@ -2213,9 +2213,10 @@ export interface SharedBrowserTab {
 }
 
 export interface SharedBrowserStatus {
+  provider?: "chromium" | "ego";
   enabled: boolean;
   running: boolean;
-  // True when the shared browser runs headed (ARTEX_BROWSER_HEADED plus DISPLAY).
+  // True for headed local Chromium or the Windows Ego bridge.
   headed: boolean;
   error?: string;
   tabs: SharedBrowserTab[];
