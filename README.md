@@ -14,6 +14,7 @@
 | ChatGPT 구독 OAuth | System → LLM에서 ChatGPT 로그인, 계정의 모델 조회, 연결 테스트와 모델 프로필 등록 지원 | [OAuth 설정](docs/chatgpt-subscription.md) |
 | 모든 에이전트의 스킬 기본 선택 | Auto를 포함한 모든 에이전트에 모든 스킬을 기본 활성화. 새 스킬·새 에이전트에도 적용하며, 수동 체크 해제는 재시작 후에도 유지 | [스킬 설정 화면](http://127.0.0.1:8787/system/skills/) |
 | Wordfence Resourceful 연구 제한 | Planner가 매 회차 필수 스킬을 실제 호출하고, 공식 플러그인 메타데이터와 정책 사전 판정을 통과한 작업만 배정. 현재 기간에는 High Threat만 허용하며 SQLi·XXE는 보류 | [정책과 운영](docs/wordfence-resourceful.ko.md) |
+| 채팅 태스크 예시 | `/chat` 새 대화에 대상 선정·특정 플러그인 점검용 한국어 예시 표시. 기존 대화에서도 입력창의 ‘태스크 예시’로 추가·수정 후 전송 | [채팅 화면](http://127.0.0.1:8787/chat/) |
 | 후보·증거·중복 판정 | 후보 종결 근거와 재개 조건, 결함 식별 정보와 코드 위치 보존. HTTP 메서드 및 WordPress `action`을 구분해 중복 병합 보완 | [구현 내용](docs/strix-adoption-implementation.ko.md) |
 | 변경분 검사와 평가 | quick/standard/deep 실행 프로필, Git 변경분 검사 CLI, SARIF 내보내기, 수정 전후 검증, 반복 평가 실행기와 CI 예제 추가 | [구현·사용법](docs/strix-adoption-implementation.ko.md), [CI 예제](scripts/ci/artex-review.yml.example) |
 

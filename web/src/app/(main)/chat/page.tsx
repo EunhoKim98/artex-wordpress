@@ -68,6 +68,7 @@ import { isBtwCommand } from "@/lib/side-questions";
 import type { Activity, Agent, ChatAttachment, Conversation, LLMProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { TaskPromptExamples } from "./_components/task-prompt-examples";
 import {
   type ComposerDraft,
   chatPageReducer,
@@ -168,6 +169,7 @@ function Composer({
   allowBtw?: boolean;
 }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const composerRef = React.useRef<HTMLDivElement>(null);
   const atts = attachments ?? [];
   // The send key binding comes from system settings (localStorage); Enter sends by default.
   const sendMode = useChatSendMode();
@@ -177,7 +179,15 @@ function Composer({
     onSend();
   }
   return (
-    <div className="border-t p-3">
+    <div className="border-t p-3" ref={composerRef}>
+      <TaskPromptExamples
+        compact
+        disabled={disabled || uploading}
+        onPick={(prompt) => {
+          onChange(value.trim() ? `${value.trimEnd()}\n\n${prompt}` : prompt);
+          requestAnimationFrame(() => composerRef.current?.querySelector("textarea")?.focus());
+        }}
+      />
       {atts.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {atts.map((a) => (
@@ -483,14 +493,24 @@ function DraftChat({
   return (
     <>
       {/* empty / landing state fills the panel */}
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-        <div className="bg-primary/10 flex size-12 items-center justify-center rounded-full">
-          <Bot className="text-primary size-6" />
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+        <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center gap-3 text-center">
+          <div className="bg-primary/10 flex size-12 items-center justify-center rounded-full">
+            <Bot className="text-primary size-6" />
+          </div>
+          <div className="text-sm font-medium">
+            {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
+          </div>
+          {agent?.description && <p className="text-muted-foreground max-w-md text-xs">{agent.description}</p>}
+          <div className="mt-3 w-full">
+            <TaskPromptExamples
+              disabled={sending || uploading || !agentKey}
+              onPick={(prompt) =>
+                dispatch({ type: "inputChanged", input: input.trim() ? `${input.trimEnd()}\n\n${prompt}` : prompt })
+              }
+            />
+          </div>
         </div>
-        <div className="text-sm font-medium">
-          {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
-        </div>
-        {agent?.description && <p className="text-muted-foreground max-w-md text-xs">{agent.description}</p>}
       </div>
 
       <Composer
