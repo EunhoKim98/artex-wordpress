@@ -355,6 +355,11 @@ func containsToken(text, token string) bool {
 // what to tell the worker when a cell stays open. In goal mode there are no cells,
 // and nothing is looked up. extra is text of the call that can cite ids too.
 func (t *ToolSet) proveCoverage(ctx context.Context, e db.CoverageEntry, extra string) (db.CoverageEntry, string) {
+	return t.proveCoverageWithMode(ctx, e, extra, false)
+}
+
+// Structured control evidence is checked in goal mode as well as coverage mode.
+func (t *ToolSet) proveCoverageWithMode(ctx context.Context, e db.CoverageEntry, extra string, requireProof bool) (db.CoverageEntry, string) {
 	switch e.Outcome {
 	case db.OutcomeNoIssueFound, db.OutcomeRuledOut, db.OutcomeNotApplicable, db.OutcomeReported:
 	default:
@@ -364,7 +369,7 @@ func (t *ToolSet) proveCoverage(ctx context.Context, e db.CoverageEntry, extra s
 	if err != nil {
 		return e, "proof was skipped because the task mode could not be read"
 	}
-	if mode != db.TaskModeCoverage {
+	if mode != db.TaskModeCoverage && !requireProof {
 		return e, ""
 	}
 	e.Surface = db.NormalizeCoverageField(e.Surface)

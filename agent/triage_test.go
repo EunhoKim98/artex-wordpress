@@ -237,7 +237,7 @@ func TestTriageRelevant_PrefersRelevanceOverRecency(t *testing.T) {
 	}
 	// The relevant finding is OLDER than the noise, so a newest-first cap would drop
 	// it — that is exactly the live defect this ranking fixes.
-	nodes := []*db.Node{mk(50, 50, "sqli", "GET /rest/user/login is injectable")}
+	nodes := []*db.Node{mk(50, 50, "sqli", "POST /rest/user/login is injectable")}
 	for i := int64(100); i < 115; i++ {
 		nodes = append(nodes, mk(i, i, "xss", "GET /other/thing"+strconv.FormatInt(i, 10)))
 	}

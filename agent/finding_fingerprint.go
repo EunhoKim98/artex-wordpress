@@ -45,6 +45,20 @@ var (
 // A configuration weakness that a server shows on every page is one finding per
 // host, whatever page it was seen on (finding_systemic.go).
 func FindingFingerprint(in db.RecordFindingInput) string {
+	if in.Identity != nil {
+		key := in.Identity.Key()
+		if key == "" {
+			return ""
+		}
+		legacy := in
+		legacy.Identity = nil
+		coarse := FindingFingerprint(legacy)
+		if coarse == "" {
+			return ""
+		}
+		h := sha256.Sum256([]byte(coarse + "\x00" + key))
+		return "fp:v2:" + hex.EncodeToString(h[:16])
+	}
 	vulnClass := normalizeFingerprintToken(in.VulnClass)
 	if vulnClass == "" {
 		return ""
@@ -273,6 +287,14 @@ func sortedQueryParamNames(rawQuery string) []string {
 			names = append(names, k)
 		}
 	}
+	// Action selects a WordPress handler, so preserve its value.
+	if values, err := url.ParseQuery(rawQuery); err == nil {
+		for _, action := range values["action"] {
+			if len(action) > 0 && len(action) <= 128 {
+				names = append(names, "action="+action)
+			}
+		}
+	}
 	return dedupSortedStrings(names)
 }
 
@@ -364,10 +386,11 @@ func (t *ToolSet) fingerprintDuplicate(in db.RecordFindingInput) (findingFingerp
 			continue
 		}
 		var payload struct {
-			VulnClass string `json:"vulnclass"`
-			Name      string `json:"name"`
-			Summary   string `json:"summary"`
-			Status    string `json:"status"`
+			Identity  *db.DefectIdentity `json:"identity"`
+			VulnClass string             `json:"vulnclass"`
+			Name      string             `json:"name"`
+			Summary   string             `json:"summary"`
+			Status    string             `json:"status"`
 			Evidence  struct {
 				PoC string `json:"poc"`
 			} `json:"evidence"`
@@ -378,7 +401,11 @@ func (t *ToolSet) fingerprintDuplicate(in db.RecordFindingInput) (findingFingerp
 		if isDismissedFindingStatus(payload.Status) {
 			continue
 		}
+		if !defectsComparable(in.Identity, payload.Identity, in.Summary, payload.Summary) {
+			continue
+		}
 		existingFP := FindingFingerprint(db.RecordFindingInput{
+			Identity:  payload.Identity,
 			VulnClass: payload.VulnClass,
 			Name:      payload.Name,
 			Summary:   payload.Summary,
@@ -396,4 +423,32 @@ func (t *ToolSet) fingerprintDuplicate(in db.RecordFindingInput) (findingFingerp
 		}
 	}
 	return findingFingerprintMatch{}, false
+}
+
+// defectsComparable guards deterministic and model-assisted suppression.
+func defectsComparable(a, b *db.DefectIdentity, summaryA, summaryB string) bool {
+	if a != nil || b != nil {
+		return a != nil && b != nil && a.Key() != "" && a.Key() == b.Key()
+	}
+	methodA, methodB := findingHTTPMethod(summaryA), findingHTTPMethod(summaryB)
+	if methodA != "" && methodB != "" && methodA != methodB {
+		// The method disambiguates two defects at the same entrypoint. Findings
+		// on other endpoints still reach the existing advisory triage workflow.
+		a := canonicalFindingEndpointKey(summaryA, "")
+		b := canonicalFindingEndpointKey(summaryB, "")
+		if a != "" && a == b {
+			return false
+		}
+	}
+	return true
+}
+
+var findingMethodRE = regexp.MustCompile(`(?m)\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|TRACE|CONNECT)\s+(?:https?://|/)`)
+
+func findingHTTPMethod(summary string) string {
+	matches := findingMethodRE.FindAllStringSubmatch(summary, 3)
+	if len(matches) != 1 {
+		return ""
+	}
+	return matches[0][1]
 }

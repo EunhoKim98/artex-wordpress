@@ -177,6 +177,28 @@ func DecorateTool(t actool.CoreTool, desc string, schema map[string]any) actool.
 		}
 		schema = repairCoverageSchema(schema)
 	}
+	if t.Name() == "report_finding" {
+		// Existing installations retain their edited tool schemas. Add the new
+		// optional metadata without mutating the cached row or other annotations.
+		updated := make(map[string]any, len(schema))
+		for key, value := range schema {
+			updated[key] = value
+		}
+		properties := map[string]any{}
+		if old, ok := schema["properties"].(map[string]any); ok {
+			for key, value := range old {
+				properties[key] = value
+			}
+		}
+		builtin, _ := t.InputSchema()["properties"].(map[string]any)
+		for _, key := range []string{"identity", "code_locations"} {
+			if _, exists := properties[key]; !exists {
+				properties[key] = builtin[key]
+			}
+		}
+		updated["properties"] = properties
+		schema = updated
+	}
 	if t.Name() == "node_detail" {
 		if desc == legacyNodeDetailDescription || desc == legacyNodeDetailDescriptionAssets {
 			desc = t.Description()

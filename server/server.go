@@ -1346,6 +1346,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/tasks/{id}/coverage", perm.Authenticated, s.taskCoverage)
 	s.handle(mux, "GET /api/tasks/{id}/coverage/frontier", perm.Authenticated, s.taskCoverageFrontier)
 	s.handle(mux, "POST /api/tasks/{id}/coverage/waive", perm.Authenticated, s.waiveTaskCoverageFrontier)
+	s.handle(mux, "POST /api/tasks/{id}/coverage/reopen", perm.Authenticated, s.reopenCoverageCandidates)
 	s.handle(mux, "GET /api/tasks/{id}/coverage-graph", perm.Authenticated, s.taskCoverageGraph)
 	s.handle(mux, "GET /api/tasks/{id}/asset-refs", perm.Authenticated, s.taskAssetRefs)
 	s.handle(mux, "POST /api/tasks/{id}/assets", perm.Authenticated, s.attachTaskAssets)
@@ -2451,6 +2452,7 @@ func truncateReply(s string) string {
 }
 
 type createTaskReq struct {
+	ScanMode             string   `json:"scan_mode"`
 	Name                 string   `json:"name,omitempty"` // optional task name; omitted/empty = unnamed
 	CategoryID           *int64   `json:"category_id,omitempty"`
 	Description          string   `json:"description"`
@@ -2503,6 +2505,12 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
+	scanMode, timeout, profileErr := db.NormalizeScanProfile(req.ScanMode, req.TimeoutSeconds)
+	if profileErr != nil {
+		writeErr(w, 400, profileErr.Error())
+		return
+	}
+	req.ScanMode, req.TimeoutSeconds = scanMode, timeout
 	if strings.TrimSpace(req.Description) == "" {
 		req.Description = "Unnamed task"
 	}
@@ -2604,7 +2612,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	t, err := s.m.createTaskWithContext(ctx, req.Description, req.Goal, db.TaskCreateOptions{
-		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
+		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID, ScanMode: req.ScanMode,
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
 		TimeoutSeconds: req.TimeoutSeconds, PlanHeartbeatSeconds: req.PlanHeartbeatSeconds, PlanQuietMode: req.PlanQuietMode,
 		CoverageEnabled:     req.CoverageEnabled,
@@ -3700,6 +3708,14 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 		defer file.Close()
 		setDownload("application/zip", "findings-"+stamp+".zip")
 		http.ServeContent(w, r, "findings.zip", now, file)
+	case "sarif":
+		raw, err := report.FindingsSARIF(fs)
+		if err != nil {
+			writeErr(w, 500, "SARIF export failed")
+			return
+		}
+		setDownload("application/sarif+json; charset=utf-8", "findings-"+stamp+".sarif")
+		_, _ = w.Write(raw)
 	case "csv":
 		setDownload("text/csv; charset=utf-8", "findings-"+stamp+".csv")
 		_, _ = w.Write(report.FindingsCSV(fs))

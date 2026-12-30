@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -38,6 +39,9 @@ func (t *ToolSet) recordCoverage() actool.CoreTool {
 				return actool.Errorf("invalid record_coverage input: " + err.Error()), nil
 			}
 			e := raw.CoverageEntry
+			if e.Closure != nil && strings.TrimSpace(e.Closure.CandidateID) == "" {
+				e.Closure.CandidateID = db.CoverageCandidateID(e)
+			}
 			e.Outcome = strings.ToLower(strings.TrimSpace(e.Outcome))
 			e.Worker, e.IntentID = t.worker, t.ownerNode
 			exhaustClaim := isRouteDiscoveryRiskArea(e.RiskArea) && (e.Outcome == db.OutcomeNoIssueFound || e.Outcome == db.OutcomeRuledOut)
@@ -64,7 +68,38 @@ func (t *ToolSet) recordCoverage() actool.CoreTool {
 			if raw.DiscoveryArtifact != nil {
 				extra = strings.Join(raw.DiscoveryArtifact.MethodMatrix, " ")
 			}
+			closureGap := db.CoverageClosureGap(e)
+			closureMode := strings.ToLower(os.Getenv("ARTEX_CANDIDATE_CLOSURE"))
+			if closureGap != "" && closureMode == "enforce" && (e.Outcome == db.OutcomeRuledOut || e.Outcome == db.OutcomeNoIssueFound) {
+				if e.Closure == nil {
+					e.Closure = &db.CoverageClosure{CandidateID: db.CoverageCandidateID(e)}
+				}
+				if e.Closure.ProofGap == "" {
+					e.Closure.ProofGap = closureGap
+				}
+				e.Outcome = db.OutcomeNeedsFollowUp
+			}
 			e, open := t.proveCoverage(ctx, e, extra)
+			if e.Closure != nil && e.Outcome == db.OutcomeRuledOut && closureGap == "" {
+				control := e
+				control.Proven = false
+				control.ProvenMethods = nil
+				control.Evidence = strings.Join(e.Closure.EvidenceRefs, " ")
+				control.Reason = ""
+				control, _ = t.proveCoverageWithMode(ctx, control, "", true)
+				e.Proven, e.ProvenMethods = control.Proven, control.ProvenMethods
+				if !control.Proven {
+					closureGap = "control evidence is not recorded for this surface and method"
+					e.Closure.ProofGap = closureGap
+					if closureMode == "enforce" {
+						e.Outcome = db.OutcomeNeedsFollowUp
+					}
+				}
+			}
+			if closureGap != "" && (e.Closure != nil || closureMode == "enforce") {
+				e.Proven = false
+				open = "candidate stays open: " + closureGap
+			}
 			if err := ctx.Err(); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
@@ -183,6 +218,15 @@ func recordCoverageSchema() map[string]any {
 		"evidence":           bounded(recordCoverageEvidenceDesc, db.MaxCoverageEvidence),
 		"reason":             bounded("required for ruled_out and not_applicable: why (max 500 characters)", db.MaxCoverageReason),
 		"discovery_artifact": artifact,
+		"closure": obj(map[string]any{
+			"candidate_id":    bounded("Stable candidate identifier; reuse it on every follow-up and closure", 128),
+			"control":         bounded("Specific control observed on the tested path", 1000),
+			"control_surface": bounded("Exact surface protected by this control", db.MaxCoverageSurface),
+			"control_method":  bounded("HTTP method protected by this control, e.g. POST", 16),
+			"evidence_refs":   map[string]any{"type": "array", "maxItems": 20, "items": str("task-local traffic id or fact <id> proving the control")},
+			"proof_gap":       bounded("What could not be proved; this never means safe", 1000),
+			"reopen_when":     map[string]any{"type": "array", "maxItems": 10, "items": str("observable condition for retry, e.g. credentials_available")},
+		}, "candidate_id"),
 	}, "surface", "risk_area", "outcome")
 }
 

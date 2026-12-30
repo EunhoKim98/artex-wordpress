@@ -35,6 +35,7 @@ func rawString(raw json.RawMessage) string {
 
 // ---- Task (frontend "Task") ---- created_at as RFC3339, plus a derived status.
 type TaskDTO struct {
+	ScanMode            string             `json:"scan_mode,omitempty"`
 	ID                  string             `json:"id"`
 	ExplorationID       int64              `json:"exploration_id"`
 	Name                string             `json:"name"` // optional task name; empty = unnamed
@@ -155,7 +156,7 @@ func taskDTO(t *Task, status string) TaskDTO {
 		sourceIDs = append(sourceIDs, i64s(id))
 	}
 	profileIDs := append(make([]int64, 0, len(llmState.ProfileIDs)), llmState.ProfileIDs...)
-	return TaskDTO{
+	return TaskDTO{ScanMode: t.ScanMode,
 		ID:                  t.ID,
 		ExplorationID:       t.ExpID,
 		Name:                lifecycle.Name,
@@ -377,6 +378,8 @@ func coverageAssetRefDTO(ref db.AssetRef) CoverageAssetRefDTO {
 // ---- Finding (frontend "Finding") ----
 
 type FindingDTO struct {
+	Identity              *db.DefectIdentity         `json:"identity,omitempty"`
+	CodeLocations         []db.CodeLocation          `json:"code_locations,omitempty"`
 	TrafficCount          int                        `json:"traffic_count"`
 	EvidenceVersion       int64                      `json:"evidence_version"`
 	ReportEvidenceVersion int64                      `json:"report_evidence_version"`
@@ -562,7 +565,7 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 	if reportState == "" {
 		reportState = db.FindingReportNone
 	}
-	d := FindingDTO{
+	d := FindingDTO{Identity: f.Identity, CodeLocations: f.CodeLocations,
 		ID:           i64s(f.ID),
 		FindingID:    i64s(f.ID),
 		TrafficCount: f.TrafficCount, EvidenceVersion: f.EvidenceVersion, ReportEvidenceVersion: f.ReportEvidenceVersion,

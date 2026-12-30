@@ -69,16 +69,17 @@ func ValidCoverageOutcome(o string) bool {
 // Vector is the entry vector for a surface (for example http, deeplink or
 // exported_activity); it is empty for the historical single-vector web cells.
 type CoverageEntry struct {
-	Surface   string    `json:"surface"`
-	RiskArea  string    `json:"risk_area"`
-	Vector    string    `json:"vector,omitempty"`
-	Actor     string    `json:"actor,omitempty"`
-	Outcome   string    `json:"outcome"`
-	Evidence  string    `json:"evidence"`
-	Reason    string    `json:"reason"`
-	Worker    string    `json:"worker,omitempty"`
-	IntentID  int64     `json:"intent_id,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Closure   *CoverageClosure `json:"closure,omitempty"`
+	Surface   string           `json:"surface"`
+	RiskArea  string           `json:"risk_area"`
+	Vector    string           `json:"vector,omitempty"`
+	Actor     string           `json:"actor,omitempty"`
+	Outcome   string           `json:"outcome"`
+	Evidence  string           `json:"evidence"`
+	Reason    string           `json:"reason"`
+	Worker    string           `json:"worker,omitempty"`
+	IntentID  int64            `json:"intent_id,omitempty"`
+	UpdatedAt time.Time        `json:"updated_at"`
 
 	// Set by the server, never read from an agent: whether something recorded in
 	// this task shows the result, and the HTTP methods it shows. Only a proven
@@ -90,10 +91,11 @@ type CoverageEntry struct {
 // CoverageGap is one open item: a follow-up, an unrecorded mandatory class, or an
 // entry missing its required evidence/reason.
 type CoverageGap struct {
-	Kind     string `json:"kind"`
-	Surface  string `json:"surface,omitempty"`
-	RiskArea string `json:"risk_area"`
-	Vector   string `json:"vector,omitempty"`
+	CandidateID string `json:"candidate_id,omitempty"`
+	Kind        string `json:"kind"`
+	Surface     string `json:"surface,omitempty"`
+	RiskArea    string `json:"risk_area"`
+	Vector      string `json:"vector,omitempty"`
 }
 
 func (g CoverageGap) String() string {
@@ -105,6 +107,9 @@ func (g CoverageGap) String() string {
 	}
 	if g.Vector != "" {
 		base += " [vector=" + g.Vector + "]"
+	}
+	if g.CandidateID != "" {
+		base += " (candidate " + g.CandidateID + ")"
 	}
 	return base
 }
@@ -119,6 +124,7 @@ type CoverageCompleteness struct {
 
 // CoverageLedger is the ledger document of one task.
 type CoverageLedger struct {
+	Candidates      []CoverageEntry       `json:"candidates,omitempty"`
 	Entries         []CoverageEntry       `json:"entries"`
 	Gaps            []CoverageGap         `json:"gaps"`
 	Unexamined      []string              `json:"unexamined"`        // mandatory classes with no entry
@@ -168,6 +174,9 @@ func normalizeCoverageEntries(e CoverageEntry) ([]CoverageEntry, error) {
 	}
 	e.Evidence, e.Reason = NormalizeCoverageField(e.Evidence), NormalizeCoverageField(e.Reason)
 	e.Actor = NormalizeCoverageField(e.Actor)
+	if err := e.Closure.validate(); err != nil {
+		return nil, err
+	}
 	riskAreas := CanonicalCoverageRiskAreas(e.RiskArea)
 	if e.Surface == "" || len(riskAreas) == 0 {
 		return nil, fmt.Errorf("task, surface and risk_area are required")
@@ -252,15 +261,16 @@ func writeCoverageEntriesLocked(ctx context.Context, tx *sql.Tx, taskID int64, e
 		return fmt.Errorf("coverage ledger full for this task (max %d entries): update an existing surface and risk_area instead", MaxCoverageRowsPerTask)
 	}
 	for _, entry := range entries {
-		args := []any{taskID, entry.Surface, entry.RiskArea, entry.Actor, entry.Vector, entry.Outcome, entry.Evidence, entry.Reason, entry.Worker, nullID(entry.IntentID)}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO coverage_ledger_history(task_id, surface, risk_area, actor, vector, outcome, evidence, reason, worker, intent_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, args...); err != nil {
+		closure, _ := json.Marshal(entry.Closure)
+		args := []any{taskID, entry.Surface, entry.RiskArea, entry.Actor, entry.Vector, entry.Outcome, entry.Evidence, entry.Reason, entry.Worker, nullID(entry.IntentID), string(closure)}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO coverage_ledger_history(task_id, surface, risk_area, actor, vector, outcome, evidence, reason, worker, intent_id, closure)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)`, args...); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO coverage_ledger(task_id, surface, risk_area, actor, vector, outcome, evidence, reason, worker, intent_id)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO coverage_ledger(task_id, surface, risk_area, actor, vector, outcome, evidence, reason, worker, intent_id, closure)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb)
 ON CONFLICT (task_id, surface, risk_area, vector) DO UPDATE SET actor=EXCLUDED.actor, outcome=EXCLUDED.outcome, evidence=EXCLUDED.evidence,
-  reason=EXCLUDED.reason, worker=EXCLUDED.worker, intent_id=EXCLUDED.intent_id, updated_at=now()`, args...); err != nil {
+  reason=EXCLUDED.reason, worker=EXCLUDED.worker, intent_id=EXCLUDED.intent_id, closure=EXCLUDED.closure, updated_at=now()`, args...); err != nil {
 			return err
 		}
 		if err := syncFrontierFromEntryTx(ctx, tx, taskID, entry); err != nil {
@@ -400,7 +410,7 @@ func (s *AssetStore) CoverageEntryCount(taskID int64) (int, error) {
 // classes (goal vulnclass), the findings per class and the task's end state.
 func (s *AssetStore) CoverageLedger(taskID int64) (*CoverageLedger, error) {
 	var entries []CoverageEntry
-	rows, err := s.db.Query(`SELECT surface, risk_area, COALESCE(vector,''), COALESCE(actor,''), outcome, evidence, reason, worker, COALESCE(intent_id,0), updated_at
+	rows, err := s.db.Query(`SELECT surface, risk_area, COALESCE(vector,''), COALESCE(actor,''), outcome, evidence, reason, worker, COALESCE(intent_id,0), updated_at, COALESCE(closure,'null'::jsonb)
 FROM coverage_ledger WHERE task_id=$1 ORDER BY risk_area, surface, vector`, taskID)
 	if err != nil {
 		return nil, err
@@ -408,7 +418,11 @@ FROM coverage_ledger WHERE task_id=$1 ORDER BY risk_area, surface, vector`, task
 	defer rows.Close()
 	for rows.Next() {
 		var e CoverageEntry
-		if err := rows.Scan(&e.Surface, &e.RiskArea, &e.Vector, &e.Actor, &e.Outcome, &e.Evidence, &e.Reason, &e.Worker, &e.IntentID, &e.UpdatedAt); err != nil {
+		var closure []byte
+		if err := rows.Scan(&e.Surface, &e.RiskArea, &e.Vector, &e.Actor, &e.Outcome, &e.Evidence, &e.Reason, &e.Worker, &e.IntentID, &e.UpdatedAt, &closure); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(closure, &e.Closure); err != nil {
 			return nil, err
 		}
 		entries = append(entries, e)
@@ -451,6 +465,16 @@ FROM tasks t WHERE t.id=$1`, taskID, EndReasonBudget).Scan(&status, &paused, &bu
 	}
 	l := BuildCoverageLedger(entries, classes, CoverageCompletenessFor(status, paused, budget, pastDeadline))
 	l.FindingsByClass = byClass
+	l.Candidates, err = coverageCandidates(context.Background(), s.db, taskID)
+	if err != nil {
+		return nil, err
+	}
+	candidateGaps := BuildCoverageLedger(l.Candidates, nil, CoverageCompleteness{}).Gaps
+	for _, gap := range candidateGaps {
+		if !slices.Contains(l.Gaps, gap) {
+			l.Gaps = append(l.Gaps, gap)
+		}
+	}
 	return l, nil
 }
 
@@ -486,13 +510,19 @@ func BuildCoverageLedger(entries []CoverageEntry, mandatory []string, c Coverage
 		for _, c := range CanonicalCoverageRiskAreas(e.RiskArea) {
 			seen[c] = true
 		}
+		gapStart := len(l.Gaps)
 		switch {
-		case e.Outcome == OutcomeNeedsFollowUp:
+		case e.Outcome == OutcomeNeedsFollowUp || e.Closure != nil && CoverageClosureGap(e) != "":
 			l.Gaps = append(l.Gaps, CoverageGap{Kind: GapNeedsFollowUp, Surface: e.Surface, RiskArea: e.RiskArea, Vector: e.Vector})
 		case e.Outcome == OutcomeNoIssueFound && strings.TrimSpace(e.Evidence) == "":
 			l.Gaps = append(l.Gaps, CoverageGap{Kind: GapMissingEvidence, Surface: e.Surface, RiskArea: e.RiskArea, Vector: e.Vector})
 		case (e.Outcome == OutcomeRuledOut || e.Outcome == OutcomeNotApplicable) && strings.TrimSpace(e.Reason) == "":
 			l.Gaps = append(l.Gaps, CoverageGap{Kind: GapMissingReason, Surface: e.Surface, RiskArea: e.RiskArea, Vector: e.Vector})
+		}
+		if e.Closure != nil {
+			for i := gapStart; i < len(l.Gaps); i++ {
+				l.Gaps[i].CandidateID = e.Closure.CandidateID
+			}
 		}
 	}
 	classes := map[string]bool{}

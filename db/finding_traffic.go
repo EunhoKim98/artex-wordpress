@@ -524,6 +524,8 @@ func (d *DB) EditFindingTraffic(ctx context.Context, findingID, bindingID, versi
 }
 
 type RecordFindingInput struct {
+	CodeLocations                                        []CodeLocation  `json:"code_locations,omitempty"`
+	Identity                                             *DefectIdentity `json:"identity,omitempty"`
 	TaskID, ExplorationID, IntentID                      int64
 	VulnClass, Name, Severity, Summary, Evidence, Worker string
 	Counterevidence, ConfidenceRationale                 string // optional; "" = not given
@@ -551,6 +553,9 @@ type RecordedFinding struct {
 // transaction should likewise be subject to the caller's cancellation and
 // timeout constraints.
 func RecordFindingTx(ctx context.Context, tx *sql.Tx, in RecordFindingInput, prepared []PreparedTrafficEvidence) (*RecordedFinding, error) {
+	if err := validateCodeLocations(in.CodeLocations); err != nil {
+		return nil, err
+	}
 	if err := LockTaskEvidenceTx(tx, in.TaskID); err != nil {
 		return nil, err
 	}
@@ -596,6 +601,12 @@ func RecordFindingTx(ctx context.Context, tx *sql.Tx, in RecordFindingInput, pre
 	payloadMap := map[string]any{"vulnclass": in.VulnClass, "name": in.Name, "severity": in.Severity, "summary": in.Summary, "evidence": map[string]any{"by": in.Worker, "poc": in.Evidence}}
 	if in.CVSSVector != "" {
 		payloadMap["cvss_vector"] = in.CVSSVector
+	}
+	if in.Identity != nil {
+		payloadMap["identity"] = in.Identity
+	}
+	if len(in.CodeLocations) > 0 {
+		payloadMap["code_locations"] = in.CodeLocations
 	}
 	payload, _ := json.Marshal(payloadMap)
 	out := &RecordedFinding{}

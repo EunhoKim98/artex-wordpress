@@ -1,0 +1,44 @@
+name: ARTEX change review
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base commit to review against
+        required: true
+      source_path:
+        description: Pinned checkout path already mounted inside the ARTEX worker
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: artex-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Review the pinned change
+        env:
+          ARTEX_BASE: ${{ vars.ARTEX_BASE }}
+          ARTEX_TOKEN: ${{ secrets.ARTEX_TOKEN }}
+          ARTEX_COMPANY_ID: ${{ vars.ARTEX_COMPANY_ID }}
+          BASE_SHA: ${{ inputs.base }}
+          SOURCE_PATH: ${{ inputs.source_path }}
+        run: >-
+          python scripts/ci/artex_ci.py scan --repo . --base "$BASE_SHA"
+          --source-path "$SOURCE_PATH" --company-id "$ARTEX_COMPANY_ID"
+          --mode quick --fail-on high --output-dir benchmark-results/ci
+      - name: Preserve raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artex-review
+          path: benchmark-results/ci/
+          if-no-files-found: warn

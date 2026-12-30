@@ -3020,19 +3020,35 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		"counterevidence":      str("optional: what you tested that did not work (variants, paths, or bypasses that were blocked or came back negative). Fill it when your confidence is not high; omitting it never blocks reporting."),
 		"confidence_rationale": str("optional: why the conclusion holds (which observation rules out the benign explanation). Fill it when your confidence is not high; omitting it never blocks reporting."),
 		"grants":               capabilityGrantsSchema(),
-		"force_register":       map[string]any{"type": "boolean", "description": "optional: register even though the advisory duplicate check would suppress this finding. Use it only after a suppression when the new evidence is in fact a distinct defect (different endpoint, parameter or root cause); the suppression answer says so and names the finding it matched."},
+		"code_locations": map[string]any{"type": "array", "maxItems": 30, "items": obj(map[string]any{
+			"file":       str("Repository-relative source file, no traversal"),
+			"start_line": map[string]any{"type": "integer", "minimum": 1},
+			"end_line":   map[string]any{"type": "integer", "minimum": 1},
+			"label":      str("Role of this location, e.g. entrypoint, root control or sink"),
+		}, "file", "start_line")},
+		"identity": obj(map[string]any{
+			"method":      str("HTTP method or non-HTTP protocol"),
+			"actor":       str("Tested caller boundary, e.g. anonymous, subscriber, tenant_a"),
+			"entry_point": str("Repository-relative entrypoint symbol or exact endpoint"),
+			"root_cause":  str("Specific broken control and its code symbol"),
+			"sink":        str("Concrete sink symbol or operation"),
+			"parameter":   str("Affected input parameter, empty for no parameter"),
+		}, "method", "actor", "entry_point", "root_cause", "sink", "parameter"),
+		"force_register": map[string]any{"type": "boolean", "description": "optional: register even though the advisory duplicate check would suppress this finding. Use it only after a suppression when the new evidence is in fact a distinct defect (different endpoint, parameter or root cause); the suppression answer says so and names the finding it matched."},
 	}, "vulnclass", "name", "severity", "summary"), func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 		var a struct {
 			VulnClass, Name, Title, Severity, Summary, Evidence string
-			CVSSVector                                          json.RawMessage   `json:"cvss_vector"`
-			Counterevidence                                     string            `json:"counterevidence"`
-			ConfidenceRationale                                 string            `json:"confidence_rationale"`
-			ForceRegister                                       bool              `json:"force_register"`
-			Grants                                              []capabilityGrant `json:"grants"`
-			IntentID                                            json.RawMessage   `json:"intent_id"`
-			AssetIDs                                            []json.RawMessage `json:"asset_ids"`
-			TrafficRefs                                         []db.TrafficRef   `json:"traffic_refs"`
-			EvidenceHintID                                      json.RawMessage   `json:"evidence_hint_id"`
+			CVSSVector                                          json.RawMessage    `json:"cvss_vector"`
+			Counterevidence                                     string             `json:"counterevidence"`
+			ConfidenceRationale                                 string             `json:"confidence_rationale"`
+			CodeLocations                                       []db.CodeLocation  `json:"code_locations"`
+			Identity                                            *db.DefectIdentity `json:"identity"`
+			ForceRegister                                       bool               `json:"force_register"`
+			Grants                                              []capabilityGrant  `json:"grants"`
+			IntentID                                            json.RawMessage    `json:"intent_id"`
+			AssetIDs                                            []json.RawMessage  `json:"asset_ids"`
+			TrafficRefs                                         []db.TrafficRef    `json:"traffic_refs"`
+			EvidenceHintID                                      json.RawMessage    `json:"evidence_hint_id"`
 		}
 		if err := json.Unmarshal(in, &a); err != nil {
 			return actool.Errorf(err.Error()), nil
@@ -3112,7 +3128,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		// without it, and report the rejection in the result. Severity is
 		// untouched.
 		cvssVector, cvssErr := decodeCVSSVectorInput(a.CVSSVector)
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale, CVSSVector: cvssVector}
+		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale, CVSSVector: cvssVector, Identity: a.Identity, CodeLocations: a.CodeLocations}
 		// Advisory dedup (agent/triage.go): a decision model answers "same defect as
 		// an already registered finding?" in one small request instead of a
 		// main-model turn. A confident duplicate is not registered a second time —

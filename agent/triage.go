@@ -403,6 +403,13 @@ func triageCandidates(nodes []*db.Node, in db.RecordFindingInput) []TriageCandid
 	usable := make([]*db.Node, 0, len(nodes))
 	for _, n := range nodes {
 		if n != nil && n.FindingID > 0 && !findingTriageBlocksGoal(findingPayloadStatus(n)) {
+			var identity struct {
+				Identity *db.DefectIdentity `json:"identity"`
+				Summary  string             `json:"summary"`
+			}
+			if json.Unmarshal(n.Payload, &identity) != nil || !defectsComparable(in.Identity, identity.Identity, in.Summary, identity.Summary) {
+				continue
+			}
 			usable = append(usable, n)
 		}
 	}

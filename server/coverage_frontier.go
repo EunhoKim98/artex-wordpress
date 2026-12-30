@@ -113,3 +113,37 @@ func (s *Server) waiveTaskCoverageFrontier(w http.ResponseWriter, r *http.Reques
 		"frontier": rep,
 	})
 }
+
+func (s *Server) reopenCoverageCandidates(w http.ResponseWriter, r *http.Request) {
+	task, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	var req struct {
+		Condition string `json:"condition"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req); err != nil {
+		writeErr(w, 400, "invalid condition")
+		return
+	}
+	if req.Condition == "" || len(req.Condition) > 200 {
+		writeErr(w, 400, "condition must contain 1..200 bytes")
+		return
+	}
+	as := s.m.Assets()
+	if as == nil {
+		writeErr(w, 503, "asset store not enabled")
+		return
+	}
+	taskID, _ := strconv.ParseInt(task.ID, 10, 64)
+	reopened, err := as.ReopenCoverageCandidates(r.Context(), taskID, req.Condition)
+	if err != nil {
+		writeErr(w, 500, "candidate reopen failed")
+		return
+	}
+	if reopened > 0 {
+		task.NotifyHint("operator", []string{"Candidate retry condition changed: " + req.Condition})
+	}
+	writeJSON(w, 200, map[string]any{"reopened": reopened})
+}

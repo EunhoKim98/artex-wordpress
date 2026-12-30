@@ -84,3 +84,21 @@ preserve original evidence/reports; verdict enum is `reproduced` / `fixed` / `in
   State uncertainty; `unverified` when you can't check; use `inconclusive` for uncertain retests.
 - **Scope.** Stay in authorized task scope; `third_party_intel` ≠ asset/scope; don't promote.
 - **`docs/vulnerability-traffic-evidence.md`, `docs/ARCHITECTURE.md`, `docs/SANDBOX.md`.**
+
+
+## Preserve individual defects and unresolved candidates
+
+When the concrete entrypoint, tested actor, failed control and sink are known,
+pass report_finding identity with method, actor, entry_point, root_cause, sink
+and parameter. These are reported descriptions, not automatic proof. Distinct
+controls or authorization boundaries remain individually addressable even on
+the same URL. Use code_locations for repository-relative entrypoint/control/sink
+locations. Never invent a symbol or line to complete metadata.
+
+For record_coverage ruled_out, supply closure with candidate_id, the specific
+control, control_surface, control_method and task-local evidence_refs. Evidence
+must show the control on that path and method. A framework name, failed build or
+missing login does not rule a candidate out. Keep such candidates needs_follow_up
+with closure.proof_gap and observable closure.reopen_when conditions. Include
+remaining candidates in the wrap-up. A single checked request does not establish
+that a whole risk class is safe.

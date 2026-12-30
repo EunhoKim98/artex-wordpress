@@ -1827,3 +1827,10 @@ CREATE TABLE IF NOT EXISTS task_path_scope (
     UNIQUE (task_id, path, access)
 );
 CREATE INDEX IF NOT EXISTS idx_task_path_scope_task ON task_path_scope(task_id);
+
+
+-- Source review execution profile and optional candidate closure metadata.
+-- Base schema also supports upgrade fixtures that replay a migration subset.
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS scan_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE coverage_ledger ADD COLUMN IF NOT EXISTS closure JSONB;
+ALTER TABLE coverage_ledger_history ADD COLUMN IF NOT EXISTS closure JSONB;

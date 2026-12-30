@@ -207,7 +207,8 @@ func TestCoverageCellClosesOnlyOnRecordedProofPG(t *testing.T) {
 		"a fact of another method": {"outcome": "no_issue_found", "vector": "http:delete", "evidence": fact(map[string]any{"summary": "PUT " + page + " is not served", "evidence": "405 Method Not Allowed"})},
 		"a fact without a method":  {"outcome": "no_issue_found", "vector": "http:delete", "evidence": fact(map[string]any{"summary": page + " is safe", "evidence": "405 Method Not Allowed"})},
 		"reported with a request":  {"outcome": "reported", "vector": "http:post", "evidence": "SQL injection, traffic " + post},
-		"an intent as a fact":      {"outcome": "no_issue_found", "vector": "http:delete", "evidence": fmt.Sprintf("fact %d", addGuardNode(t, s, db.KindIntent, map[string]any{"summary": "test DELETE " + page}, "running"))},
+		"unsupported control with unrelated valid reason": {"outcome": "ruled_out", "vector": "http:delete", "reason": fact(nil), "closure": map[string]any{"candidate_id": "orders-control", "control": "ownership guard", "control_surface": page, "control_method": "DELETE", "evidence_refs": []string{"fact 999999999"}}},
+		"an intent as a fact":                             {"outcome": "no_issue_found", "vector": "http:delete", "evidence": fmt.Sprintf("fact %d", addGuardNode(t, s, db.KindIntent, map[string]any{"summary": "test DELETE " + page}, "running"))},
 	} {
 		if out := record(in); !strings.Contains(out, "stays open") {
 			t.Errorf("%s: %q does not say that the cell stays open", name, out)
