@@ -859,23 +859,10 @@ ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
 	return d.SetSetting("asset_intercept_default_rules_v1", "done")
 }
 
-// builtinSkillVisibility maps a shipped skill's directory name → the built-in
-// agent keys that should see it by default. The skill FILES themselves live on the
-// filesystem (SkillDir, loaded by norma at runtime); DB only carries this visibility
-// binding. Skills omitted here (playwright-cli, scopesentry) ship invisible by
-// default — the user turns them on per-agent when needed. Both gate on
-// infrastructure that is off until the operator opts in: playwright-cli's
-// `browser` MCP is seeded disabled (migrateStockBrowserMCP/syncBrowserMCPProxy),
-// and scopesentry declares `mcps: ScopeSentry`, which needs an external
-// ScopeSentry deployment + API key configured by hand (its own SKILL.md §1)
-// before the MCP is even enabled — showing the skill earlier would just be
-// dead-end noise for installs that haven't set either up.
-//
-// Every other shipped skill defaults to {"pentest", "worker"}: those are the
-// two agent keys that actually execute recon/exploitation/analysis work
-// (pentest solo, worker per-intent); this mirrors the pattern api-recon /
-// android-surface / android-device already established. finding-evidence is
-// the one exception that reaches beyond those two — see its own comment below.
+// builtinSkillVisibility retains historical explicit bindings for compatibility.
+// Runtime and API reads use VisibleSkillNames with the filesystem catalog:
+// missing pairs are enabled for every agent, so this map does not restrict access.
+// Explicit false rows still survive startup seeding.
 var builtinSkillVisibility = map[string][]string{
 	"api-recon":       {"pentest", "worker"},
 	"android-surface": {"pentest", "worker"},

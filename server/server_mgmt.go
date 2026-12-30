@@ -355,7 +355,12 @@ func (s *Server) pgListAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	dtos := agentDTOs(ags)
 	// overlay per-agent binding counts (mcp/skill by id, tools by key) — best-effort.
-	if mcp, skill, tools, err := pg.AgentBindingCounts(); err == nil {
+	availableSkills, err := skillDirectoryNames(s.skillDir)
+	if err != nil {
+		writeErr(w, 500, "failed to load skill catalog")
+		return
+	}
+	if mcp, skill, tools, err := pg.AgentBindingCounts(availableSkills); err == nil {
 		for i := range dtos {
 			dtos[i].McpCount = mcp[ags[i].ID]
 			dtos[i].SkillCount = skill[ags[i].ID]
@@ -592,7 +597,11 @@ func (s *Server) pgGetAgent(w http.ResponseWriter, r *http.Request) {
 		vers = []db.PromptVersion{}
 	}
 	mcp, _ := pg.AgentVisible(a.ID, "mcp")
-	sk, _ := pg.AgentSkillNames(a.ID)
+	sk, err := s.agentSkillNames(pg, a.ID)
+	if err != nil {
+		writeErr(w, 500, "failed to load skill visibility")
+		return
+	}
 	if sk == nil {
 		sk = []string{}
 	}
@@ -814,7 +823,11 @@ func (s *Server) pgGetAgentVisibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mcp, _ := pg.AgentVisible(a.ID, "mcp")
-	sk, _ := pg.AgentSkillNames(a.ID)
+	sk, err := s.agentSkillNames(pg, a.ID)
+	if err != nil {
+		writeErr(w, 500, "failed to load skill visibility")
+		return
+	}
 	if sk == nil {
 		sk = []string{}
 	}
@@ -838,7 +851,12 @@ func (s *Server) pgSetAgentVisibility(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if err := pg.SetAgentSkillVisibility(a.ID, body.Skill); err != nil {
+	availableSkills, err := skillDirectoryNames(s.skillDir)
+	if err != nil {
+		writeErr(w, 500, "failed to load skill catalog")
+		return
+	}
+	if err := pg.SetAgentSkillVisibility(a.ID, body.Skill, availableSkills...); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -1378,6 +1396,7 @@ func cleanStrs(in []string) []string {
 func (s *Server) fsCreateSkill(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name          string   `json:"name"`
+		AgentIDs      *[]int64 `json:"agent_ids"`
 		Description   string   `json:"description"`   // required per agentskills.io spec
 		License       string   `json:"license"`       // optional
 		Compatibility string   `json:"compatibility"` // optional
@@ -1395,6 +1414,27 @@ func (s *Server) fsCreateSkill(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(body.Description) == "" {
 		writeErr(w, 400, "description is required")
 		return
+	}
+	if body.AgentIDs != nil {
+		pg := s.pg(w)
+		if pg == nil {
+			return
+		}
+		agents, err := pg.ListAgents()
+		if err != nil {
+			writeErr(w, 500, "failed to load agents")
+			return
+		}
+		known := map[int64]bool{}
+		for _, a := range agents {
+			known[a.ID] = true
+		}
+		for _, id := range *body.AgentIDs {
+			if !known[id] {
+				writeErr(w, 400, "unknown agent in skill visibility")
+				return
+			}
+		}
 	}
 	dirCP, err := resolveSkillDir(s.skillDir, body.Name)
 	if err != nil {
@@ -1449,6 +1489,13 @@ func (s *Server) fsCreateSkill(w http.ResponseWriter, r *http.Request) {
 		_ = os.RemoveAll(skillPath)
 		writeErr(w, 400, "generated SKILL.md does not round-trip through the skill parser: "+err.Error())
 		return
+	}
+	if body.AgentIDs != nil {
+		if err := s.m.pg.SetSkillAgents(body.Name, *body.AgentIDs); err != nil {
+			_ = os.RemoveAll(skillPath)
+			writeErr(w, 500, "failed to save skill visibility")
+			return
+		}
 	}
 	writeJSON(w, 201, map[string]any{"name": body.Name})
 }

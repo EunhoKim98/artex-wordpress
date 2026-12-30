@@ -1766,6 +1766,7 @@ export const api = {
   skills: () => get<{ skills: SkillItem[] }>("/skills").then((r) => arr(r.skills)),
   createSkill: (s: {
     name: string;
+    agent_ids?: number[];
     description: string;
     license?: string;
     compatibility?: string;

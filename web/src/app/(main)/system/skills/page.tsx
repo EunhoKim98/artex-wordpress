@@ -337,6 +337,7 @@ export default function SkillsPage() {
   const queryClient = useQueryClient();
   const agentsQuery = useQuery({ queryKey: queryKeys.agents(), queryFn: api.agents });
   const agents = agentsQuery.data ?? [];
+  const newVisibilityCount = newVisibility?.length ?? agents.length;
   const mcpQuery = useQuery({ queryKey: queryKeys.mcpServers(), queryFn: api.mcpServers });
   const mcpOptions = mcpQuery.data ?? [];
   const missing = useQuery({ queryKey: queryKeys.missingSkills(), queryFn: () => api.missingSkills() }).data ?? [];
@@ -415,6 +416,7 @@ export default function SkillsPage() {
 
   const reload = () => {
     void refreshQueries(queryClient, { queryKey: queryKeys.skills() });
+    void refreshQueries(queryClient, { queryKey: queryKeys.agents() });
     void refreshQueries(queryClient, { queryKey: queryKeys.missingSkills() });
     void refreshQueries(queryClient, { queryKey: queryKeys.skillVisibilityAll() });
   };
@@ -604,23 +606,14 @@ export default function SkillsPage() {
           : t('Granted visibility to "{name}"', { name: agentName }),
       );
       void refreshQueries(queryClient, { queryKey: queryKeys.skillVisibility(skillName), exact: true });
+      void refreshQueries(queryClient, { queryKey: queryKeys.agents() });
     } catch (e) {
       toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
     }
   }
 
   const skillCreate = useMutation({
-    mutationFn: async ({
-      skill,
-      visibility,
-    }: {
-      skill: Parameters<typeof api.createSkill>[0];
-      visibility: string[];
-    }) => {
-      await api.createSkill(skill);
-      // apply initial visibility (fire-and-forget per agent; best-effort)
-      await Promise.all(visibility.map((id) => api.toggleSkillVisibility(id, skill.name, true)));
-    },
+    mutationFn: (skill: Parameters<typeof api.createSkill>[0]) => api.createSkill(skill),
     onSuccess: () => {
       toast.success(t("Skill created"));
       dispatch({ type: "newSkillCreated" });
@@ -639,15 +632,13 @@ export default function SkillsPage() {
       return;
     }
     skillCreate.mutate({
-      skill: {
-        name: newName.trim(),
-        description: newDesc.trim(),
-        license: newLicense.trim() || undefined,
-        compatibility: newCompat.trim() || undefined,
-        mcps: newMcps.length ? newMcps : undefined,
-        instructions: newInst.trim() || undefined,
-      },
-      visibility: newVisibility,
+      name: newName.trim(),
+      description: newDesc.trim(),
+      license: newLicense.trim() || undefined,
+      compatibility: newCompat.trim() || undefined,
+      mcps: newMcps.length ? newMcps : undefined,
+      instructions: newInst.trim() || undefined,
+      agent_ids: newVisibility === null ? undefined : newVisibility.map(Number),
     });
   }
 
@@ -1273,9 +1264,9 @@ export default function SkillsPage() {
               </TabsTrigger>
               <TabsTrigger value="visibility">
                 {t("Visibility")}
-                {newVisibility.length > 0 && (
+                {newVisibilityCount > 0 && (
                   <span className="ms-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-primary-foreground">
-                    {newVisibility.length}
+                    {newVisibilityCount}
                   </span>
                 )}
               </TabsTrigger>
@@ -1396,8 +1387,15 @@ export default function SkillsPage() {
                     <div key={a.key} className="flex cursor-pointer items-center gap-2 text-sm">
                       <Checkbox
                         aria-label={a.name}
-                        checked={newVisibility.includes(a.id)}
-                        onCheckedChange={(on) => dispatch({ type: "newSkillAgentToggled", id: a.id, on: !!on })}
+                        checked={newVisibility === null || newVisibility.includes(a.id)}
+                        onCheckedChange={(on) =>
+                          dispatch({
+                            type: "newSkillAgentToggled",
+                            id: a.id,
+                            on: !!on,
+                            agentIds: agents.map((agent) => agent.id),
+                          })
+                        }
                       />
                       {a.name}
                     </div>

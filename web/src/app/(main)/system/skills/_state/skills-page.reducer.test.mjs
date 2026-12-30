@@ -4,6 +4,19 @@ import test from "node:test";
 
 const reduce = (actions, state = initialSkillsPageState) => actions.reduce(skillsPageReducer, state);
 
+test("new skills inherit every agent, and explicit opt-outs survive until creation resets the form", () => {
+  const agentIds = ["1", "2", "3"];
+  const opened = reduce([{ type: "newSkillOpenChanged", open: true }]);
+  assert.equal(opened.newSkill.form.visibility, null);
+  const edited = skillsPageReducer(opened, { type: "newSkillAgentToggled", id: "2", on: false, agentIds });
+  assert.deepEqual(edited.newSkill.form.visibility, ["1", "3"]);
+  const closed = skillsPageReducer(edited, { type: "newSkillOpenChanged", open: false });
+  const reopened = skillsPageReducer(closed, { type: "newSkillOpenChanged", open: true });
+  assert.deepEqual(reopened.newSkill.form.visibility, ["1", "3"]);
+  const created = skillsPageReducer(reopened, { type: "newSkillCreated" });
+  assert.equal(created.newSkill.form.visibility, null);
+});
+
 test("pathExpanded opens the skill and every folder on the path, keeping others", () => {
   const s = reduce([
     { type: "nodeToggled", key: "other" },

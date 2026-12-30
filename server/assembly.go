@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,10 +58,12 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		}
 		var extra []actool.CoreTool
 
-		// --- skills & MCP: Auto is a pure orchestration agent and never receives
-		// the Skill meta-tool or MCP execution tools (it dispatches via spawn_task
-		// and manages skills/MCP through platform tools instead). ---
-		var reg *skill.Registry
+		// Every agent can load skills. Auto still delegates execution and does
+		// not receive MCP execution tools solely through skill visibility.
+		reg, skillErr := visibleSkillRegistry(pg, a.ID, skillDir)
+		if skillErr != nil {
+			log.Printf("[skills] visibility for %s unavailable: %v", agentKey, skillErr)
+		}
 		clients := &mcpClients{}
 		// Connections that are made on demand end with the run.
 		runCtx, endRun := context.WithCancel(ctx)
@@ -72,24 +73,6 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		var allNames, globalNames []string
 		globalSet := map[string]bool{}
 		if agentKey != "auto" {
-			if names, _ := pg.AgentSkillNames(a.ID); len(names) > 0 {
-				nameSet := make(map[string]bool, len(names))
-				for _, n := range names {
-					nameSet[n] = true
-				}
-				if allReg, err := loadSkillsConfined(skillDir); err == nil && allReg != nil {
-					reg = skill.NewRegistry()
-					for _, s := range allReg.List() {
-						// match by directory name (Base of Dir), not by skill display Name
-						if s.Dir != "" && nameSet[filepath.Base(s.Dir)] {
-							reg.Add(s)
-						}
-					}
-					if len(reg.List()) == 0 {
-						reg = nil
-					}
-				}
-			}
 			// A server named by any visible skill's `mcps:` is skill-gated: its tools
 			// are deferred + locked (not in the global block) until that skill loads.
 			gated := map[string]bool{}

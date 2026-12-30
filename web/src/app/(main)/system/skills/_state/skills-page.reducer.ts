@@ -33,8 +33,8 @@ export type NewSkillForm = {
   compat: string;
   inst: string;
   mcps: string[];
-  /** Agent ids granted visibility once the skill is created. */
-  visibility: string[];
+  /** null inherits all agents, including agents loaded after the sheet opens. */
+  visibility: string[] | null;
 };
 
 export type NewSkillDialog = {
@@ -72,7 +72,7 @@ export type SkillsPageAction =
   | { type: "newSkillOpenChanged"; open: boolean }
   | { type: "newSkillFieldChanged"; patch: Partial<NewSkillForm> }
   | { type: "newSkillMcpToggled"; name: string; on: boolean }
-  | { type: "newSkillAgentToggled"; id: string; on: boolean }
+  | { type: "newSkillAgentToggled"; id: string; on: boolean; agentIds: string[] }
   | { type: "newSkillCreated" }
   | { type: "detailMcpsSet"; mcps: string[] }
   | { type: "pendingDeleteChanged"; pendingDelete: PendingDelete };
@@ -84,7 +84,7 @@ const EMPTY_NEW_SKILL_FORM: NewSkillForm = {
   compat: "",
   inst: "",
   mcps: [],
-  visibility: [],
+  visibility: null,
 };
 
 export const initialSkillsPageState: SkillsPageState = {
@@ -166,7 +166,9 @@ export function skillsPageReducer(state: SkillsPageState, action: SkillsPageActi
     case "newSkillMcpToggled":
       return setNewSkillForm(state, { mcps: toggleIn(state.newSkill.form.mcps, action.name, action.on) });
     case "newSkillAgentToggled":
-      return setNewSkillForm(state, { visibility: toggleIn(state.newSkill.form.visibility, action.id, action.on) });
+      return setNewSkillForm(state, {
+        visibility: toggleIn(state.newSkill.form.visibility ?? action.agentIds, action.id, action.on),
+      });
     case "newSkillCreated":
       return { ...state, newSkill: { open: false, form: EMPTY_NEW_SKILL_FORM } };
     case "detailMcpsSet":

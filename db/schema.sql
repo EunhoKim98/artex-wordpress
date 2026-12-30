@@ -1015,6 +1015,7 @@ CREATE TABLE IF NOT EXISTS agent_visibility (
 );
 CREATE INDEX IF NOT EXISTS idx_vis_resource ON agent_visibility(resource_kind, resource_id);
 
+-- Missing pairs inherit enabled=true; disabled rows preserve explicit opt-outs.
 CREATE TABLE IF NOT EXISTS agent_skill_visibility (
     agent_id   BIGINT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     skill_name TEXT   NOT NULL,

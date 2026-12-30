@@ -659,10 +659,10 @@ func (d *DB) GetAgentByKey(key string) (*Agent, error) {
 // (NO N+1): visible MCP servers and skills keyed by agent id, and bound tools
 // keyed by agent key (tools.agents is a JSONB array of agent keys). Missing keys
 // mean zero. Used to show "MCP N · Skill N · Tool N" on the agent cards.
-func (d *DB) AgentBindingCounts() (mcp map[int64]int, skill map[int64]int, tools map[string]int, err error) {
+func (d *DB) AgentBindingCounts(availableSkills []string) (mcp map[int64]int, skill map[int64]int, tools map[string]int, err error) {
 	mcp, skill, tools = map[int64]int{}, map[int64]int{}, map[string]int{}
-	byID := func(q string, into map[int64]int) error {
-		rows, e := d.Query(q)
+	byID := func(q string, into map[int64]int, args ...any) error {
+		rows, e := d.Query(q, args...)
 		if e != nil {
 			return e
 		}
@@ -680,7 +680,9 @@ func (d *DB) AgentBindingCounts() (mcp map[int64]int, skill map[int64]int, tools
 	if err = byID(`SELECT agent_id, count(DISTINCT resource_id) FROM agent_visibility WHERE resource_kind='mcp' AND enabled GROUP BY agent_id`, mcp); err != nil {
 		return
 	}
-	if err = byID(`SELECT agent_id, count(*) FROM agent_skill_visibility WHERE enabled GROUP BY agent_id`, skill); err != nil {
+	if err = byID(`SELECT a.id, count(*) FROM agents a CROSS JOIN unnest($1::text[]) AS s(name)
+LEFT JOIN agent_skill_visibility v ON v.agent_id=a.id AND v.skill_name=s.name
+WHERE COALESCE(v.enabled,true) GROUP BY a.id`, skill, availableSkills); err != nil {
 		return
 	}
 	rows, e := d.Query(`SELECT elem, count(*) FROM tools, jsonb_array_elements_text(agents) AS elem GROUP BY elem`)
@@ -1084,17 +1086,39 @@ func (d *DB) DeleteMCP(id int64) error {
 
 // ---------- Skill visibility (agent × skill_name) ----------
 
-// AgentSkillNames returns the skill directory names visible to an agent.
+// AgentSkillNames returns the explicitly enabled skill binding ledger.
+// This is the explicit binding ledger. Runtime/API callers use VisibleSkillNames
+// with the current filesystem catalog so missing bindings inherit the default.
 func (d *DB) AgentSkillNames(agentID int64) ([]string, error) {
 	return queryList(d, scanString, `SELECT skill_name FROM agent_skill_visibility WHERE agent_id=$1 AND enabled ORDER BY skill_name`, agentID)
 }
 
+// VisibleSkillNames resolves default-on access against the skills actually on disk.
+// Explicit opt-outs survive reloads; new skills and agents need no binding rows.
+func (d *DB) VisibleSkillNames(agentID int64, available []string) ([]string, error) {
+	return queryList(d, scanString, `SELECT DISTINCT s.name FROM agents a
+CROSS JOIN unnest($2::text[]) AS s(name)
+LEFT JOIN agent_skill_visibility v ON v.agent_id=a.id AND v.skill_name=s.name
+WHERE a.id=$1 AND COALESCE(v.enabled,true) ORDER BY s.name`, agentID, available)
+}
+
 // SkillAgents returns the agent IDs that can see a skill.
 func (d *DB) SkillAgents(skillName string) ([]int64, error) {
-	return queryList(d, scanInt64, `SELECT agent_id FROM agent_skill_visibility WHERE skill_name=$1 AND enabled`, skillName)
+	return queryList(d, scanInt64, `SELECT a.id FROM agents a
+LEFT JOIN agent_skill_visibility v ON v.agent_id=a.id AND v.skill_name=$1
+WHERE COALESCE(v.enabled,true) ORDER BY a.id`, skillName)
+}
+
+// SetSkillAgents saves an explicit initial selection, including an empty one.
+func (d *DB) SetSkillAgents(skillName string, agentIDs []int64) error {
+	_, err := d.Exec(`INSERT INTO agent_skill_visibility(agent_id,skill_name,enabled)
+SELECT a.id,$1,COALESCE(a.id=ANY($2::bigint[]),false) FROM agents a WHERE true
+ON CONFLICT(agent_id,skill_name) DO UPDATE SET enabled=EXCLUDED.enabled`, skillName, agentIDs)
+	return err
 }
 
 // SetAgentSkillVisibility replaces all skill visibility for an agent.
+// Pass the filesystem catalog in available to materialize opt-outs for inherited skills.
 //
 // Rows are disabled rather than deleted. Every read path filters on `enabled`, so
 // the visible set is unchanged, but the row survives as the record of an explicit
@@ -1102,7 +1126,7 @@ func (d *DB) SkillAgents(skillName string) ([]int64, error) {
 // read as "never seeded" on the next start and the builtin skill would come back.
 // DeleteSkillVisibility is the one place that still deletes, because there the
 // skill itself is gone from disk.
-func (d *DB) SetAgentSkillVisibility(agentID int64, names []string) error {
+func (d *DB) SetAgentSkillVisibility(agentID int64, names []string, available ...string) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -1110,6 +1134,13 @@ func (d *DB) SetAgentSkillVisibility(agentID int64, names []string) error {
 	defer tx.Rollback()
 	if _, err := tx.Exec(`UPDATE agent_skill_visibility SET enabled=false WHERE agent_id=$1`, agentID); err != nil {
 		return err
+	}
+	if len(available) > 0 {
+		if _, err := tx.Exec(`INSERT INTO agent_skill_visibility(agent_id,skill_name,enabled)
+SELECT $1,name,false FROM unnest($2::text[]) AS s(name) WHERE true
+ON CONFLICT(agent_id,skill_name) DO UPDATE SET enabled=false`, agentID, available); err != nil {
+			return err
+		}
 	}
 	for _, name := range names {
 		if _, err := tx.Exec(`INSERT INTO agent_skill_visibility(agent_id,skill_name,enabled) VALUES ($1,$2,true)

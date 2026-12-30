@@ -59,7 +59,7 @@ func (p *captureToolsLLM) Stream(_ context.Context, req llm.CompletionRequest) i
 // with the real server tool wiring (wireAgentAugment + wireTools +
 // seedOrchestrationTools) against Postgres:
 //   - auto receives spawn_task, add_task_hint, set_goals, set_constraints and
-//     never receives Bash/Read/Write/Edit/WebFetch/Skill/shell_open even when a
+//     receives Skill guidance but never Bash/Read/Write/Edit/WebFetch/shell_open even when a
 //     skill is visible in the DB or interactive_shell=true is set on auto;
 //   - auto's delegated set_goals and set_constraints write to the target task;
 //   - mainagent never receives Bash/Write/Edit/WebFetch/shell_open;
@@ -119,12 +119,12 @@ func TestServerOrchestratorToolsAndCrossTaskGoals(t *testing.T) {
 		t.Fatal(err)
 	}
 	autoTools := autoProv.set()
-	for _, want := range []string{"spawn_task", "add_task_hint", "set_goals", "set_constraints", "list_tasks", "get_task_graph", "list_task_findings", "list_assets"} {
+	for _, want := range []string{"spawn_task", "add_task_hint", "set_goals", "set_constraints", "list_tasks", "get_task_graph", "list_task_findings", "list_assets", "Skill"} {
 		if !autoTools[want] {
 			t.Errorf("auto missing %q", want)
 		}
 	}
-	for _, bad := range []string{"Bash", "py_exec", "Read", "Write", "Edit", "MultiEdit", "LS", "Glob", "Grep", "WebFetch", "Skill", "shell_open", "shell_send"} {
+	for _, bad := range []string{"Bash", "py_exec", "Read", "Write", "Edit", "MultiEdit", "LS", "Glob", "Grep", "WebFetch", "shell_open", "shell_send"} {
 		if autoTools[bad] {
 			t.Errorf("auto must not expose %q", bad)
 		}

@@ -74,7 +74,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	// Isolate this test from whatever skill visibility the planner already has in the
 	// shared DB: clear it now, restore it on cleanup.
 	orig, _ := pg.AgentSkillNames(ag.ID)
-	if err := pg.SetAgentSkillVisibility(ag.ID, nil); err != nil {
+	if err := pg.SetAgentSkillVisibility(ag.ID, nil, skillName); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pg.SetAgentSkillVisibility(ag.ID, orig) })

@@ -12,7 +12,8 @@ package agent
 
 // autoDefaultTmpl is the built-in "Auto" platform-operator agent's prompt. Auto
 // runs via the chat page and drives the platform through orchestration tools
-// only (no Bash, no WebFetch, no file tools, no Skill/MCP execution): task ops
+// only (no Bash, no WebFetch, no file tools or MCP execution). Skill guidance
+// remains available to every agent, including Auto. Its execution tools are task ops
 // (spawn/list/pause/hint/goals/constraints + read graph/findings/traces) and
 // platform management (create/modify skill, custom tool, MCP). It seeds into
 // agent_prompts like the other built-ins.
