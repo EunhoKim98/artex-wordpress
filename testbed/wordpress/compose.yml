@@ -1,0 +1,130 @@
+name: artex-wp-lab
+
+x-wp-env: &wp-env
+  WORDPRESS_DB_HOST: db:3306
+  WORDPRESS_DB_NAME: wordpress
+  WORDPRESS_DB_USER: wordpress
+  WORDPRESS_DB_PASSWORD: ${LAB_DB_PASSWORD:?Run lab.ps1 start first}
+  WORDPRESS_DEBUG: "1"
+  WP_LAB_PORT: ${WP_LAB_PORT:-8880}
+  WORDPRESS_CONFIG_EXTRA: |
+    define('WP_ENVIRONMENT_TYPE', 'local');
+    define('WP_DEBUG_LOG', true);
+    define('WP_DEBUG_DISPLAY', false);
+    define('FS_METHOD', 'direct');
+    define('WP_AUTO_UPDATE_CORE', false);
+    define('AUTOMATIC_UPDATER_DISABLED', true);
+    $$lab_port = getenv('WP_LAB_PORT') ?: '8880';
+    $$lab_hosts = array('127.0.0.1:' . $$lab_port, 'localhost:' . $$lab_port, 'host.docker.internal:' . $$lab_port);
+    $$lab_host = isset($$_SERVER['HTTP_HOST']) ? $$_SERVER['HTTP_HOST'] : $$lab_hosts[0];
+    if (!in_array($$lab_host, $$lab_hosts, true)) { $$lab_host = $$lab_hosts[0]; }
+    define('WP_HOME', 'http://' . $$lab_host);
+    define('WP_SITEURL', WP_HOME);
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    environment:
+      MARIADB_ROOT_PASSWORD: ${LAB_DB_ROOT_PASSWORD:?Run lab.ps1 start first}
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${LAB_DB_PASSWORD:?Run lab.ps1 start first}
+    volumes:
+      - db_data:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+  wordpress:
+    image: ${WP_LAB_IMAGE:-wordpress:7.2.0-php8.3-apache@sha256:02ef7e6591ddaf2d34d17412c4b2119a49097a125739e59ff4cac4c7866e47e8}
+    environment: *wp-env
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WP_LAB_PORT:-8880}:80"
+    volumes:
+      - wp_data:/var/www/html
+      - ./php.ini:/usr/local/etc/php/conf.d/zz-artex-lab.ini:ro
+      - ./mu-plugins/artex-lab.php:/var/www/html/wp-content/mu-plugins/artex-lab.php:ro
+    networks: [web, database]
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    healthcheck:
+      test: [CMD-SHELL, "curl --fail --silent --output /dev/null http://127.0.0.1/wp-login.php"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+    restart: unless-stopped
+    logging: *logging
+
+  mailpit:
+    image: axllent/mailpit:latest@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: "1000"
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes:
+      - mail_data:/data
+    ports:
+      - "127.0.0.1:${WP_LAB_MAIL_PORT:-8025}:8025"
+    networks: [web, database]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  cli:
+    image: ${WP_LAB_CLI_IMAGE:-wordpress:cli-3.0.1-php8.3@sha256:50ab25a2d8495c847057edad73787e26b8246c984d238090efe0cc001e93897c}
+    profiles: [tools]
+    user: "33:33"
+    working_dir: /var/www/html
+    environment:
+      <<: *wp-env
+      WP_CLI_CONFIG_PATH: /lab/wp-cli.yml
+      WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
+      LAB_ADMIN_USER: ${LAB_ADMIN_USER:-artex_admin}
+      LAB_ADMIN_PASSWORD: ${LAB_ADMIN_PASSWORD:?Run lab.ps1 start first}
+      LAB_EDITOR_PASSWORD: ${LAB_EDITOR_PASSWORD:?Run lab.ps1 start first}
+      LAB_AUTHOR_PASSWORD: ${LAB_AUTHOR_PASSWORD:?Run lab.ps1 start first}
+      LAB_CONTRIBUTOR_PASSWORD: ${LAB_CONTRIBUTOR_PASSWORD:?Run lab.ps1 start first}
+      LAB_SUBSCRIBER_PASSWORD: ${LAB_SUBSCRIBER_PASSWORD:?Run lab.ps1 start first}
+    volumes:
+      - wp_data:/var/www/html
+      - ./bootstrap.sh:/lab/bootstrap.sh:ro
+      - ./wp-cli.yml:/lab/wp-cli.yml:ro
+      - ./seed.php:/lab/seed.php:ro
+      - ./mu-plugins/artex-lab.php:/var/www/html/wp-content/mu-plugins/artex-lab.php:ro
+      - ./packages:/packages:ro
+      - ./backups:/backups
+    networks: [web, database]
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+volumes:
+  db_data:
+  wp_data:
+  mail_data:
+
+networks:
+  web:
+  database:
+    internal: true

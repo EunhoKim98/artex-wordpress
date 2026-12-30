@@ -45,6 +45,11 @@ artex.upgrade.json
 dist
 posture-runs
 benchmark-results
+# Local plugin packages, snapshots and generated lab manifests can contain research data.
+testbed/wordpress/packages
+testbed/wordpress/backups
+testbed/wordpress/runtime
+testbed/wordpress/.env
 *-events.csv
 .claude
 .playwright-mcp

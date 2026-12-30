@@ -1,0 +1,6 @@
+.env
+/packages/*
+!/packages/.gitkeep
+/backups/*
+!/backups/.gitkeep
+/runtime/

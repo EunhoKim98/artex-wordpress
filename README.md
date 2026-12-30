@@ -1462,3 +1462,7 @@ network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
 ### ChatGPT subscription OAuth
 
 Register a ChatGPT subscription from **System > LLM**, then use a **ChatGPT subscription (OAuth)** model profile. See [setup and deployment details](docs/chatgpt-subscription.md).
+
+### WordPress plugin testbed
+
+Run a separate local WordPress lab with role accounts, plugin ZIP/CLI management, mail capture, and file/database snapshots. See [the WordPress testbed guide](testbed/wordpress/README.md).
