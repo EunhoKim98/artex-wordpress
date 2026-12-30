@@ -1458,3 +1458,7 @@ commands; it is no longer required.
 
 See [`docs/SANDBOX.md`](docs/SANDBOX.md) for the runner API, per-task internal
 network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
+
+### ChatGPT subscription OAuth
+
+Register a ChatGPT subscription from **System > LLM**, then use a **ChatGPT subscription (OAuth)** model profile. See [setup and deployment details](docs/chatgpt-subscription.md).

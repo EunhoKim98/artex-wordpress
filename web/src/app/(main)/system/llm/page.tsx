@@ -46,6 +46,7 @@ import type { LLMPoolMember, LLMPoolStatus, LLMProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { CachePolicyPreview } from "./_components/cache-policy-preview";
+import { ChatGPTPlanCard, useChatGPTPlan } from "./_components/chatgpt-plan";
 import { ModelCatalog, ProfileWindowHint } from "./_components/model-catalog";
 import { ProfileRetryFields, RetryPolicyPanel, ZERO_OVERRIDE } from "./_components/retry";
 import { initialLLMPageState, llmPageReducer } from "./_state/llm-page.reducer";
@@ -121,7 +122,7 @@ function cooldownText(secs: number) {
 // records (with polling off no new records appear, so "healthy" = no known failure).
 type Health = { label: string; cls: string; hint?: string };
 function healthOf(p: LLMProfile, m?: LLMPoolMember): Health {
-  if (!p.api_key_hint && p.format !== "ollama") {
+  if (!p.api_key_hint && p.format !== "ollama" && p.format !== "codex-plan") {
     return {
       label: t("No Key configured"),
       cls: "border-muted-foreground/40 text-muted-foreground",
@@ -434,6 +435,7 @@ function ProfileSheet({
   onSaved: (id: string) => void;
 }) {
   const isNew = !profile;
+  const chatGPTPlan = useChatGPTPlan();
   const [state, dispatch] = React.useReducer(profileSheetReducer, null, () =>
     createProfileSheetState(profileFormOf(null), ""),
   );
@@ -473,6 +475,9 @@ function ProfileSheet({
   const usesOpenAIDefaultModel = format === "openai" && model.trim() === DEFAULT_OPENAI_MODEL;
   const windowInfo = profileWindow(form);
   const { cw } = windowInfo;
+  const modelPlaceholder =
+    ({ "codex-plan": "Load models from your ChatGPT account", ollama: "llama3.2" } as Record<string, string>)[format] ??
+    "claude-opus-4-8";
   const needsBaseUrl = compatPreset || catalogNeedsBaseUrl(form);
   const missingBaseUrl = openAICompatiblePresetMissingBaseURL(needsBaseUrl, baseUrl);
 
@@ -683,7 +688,8 @@ function ProfileSheet({
   });
   const saving = saveRequest.isPending;
   const resolvingWindow = form.contextMode !== "manual" && (testing || loadingModels);
-  const saveDisabled = saving || resolvingWindow || (!!profile && !ready);
+  const saveDisabled =
+    saving || resolvingWindow || (!!profile && !ready) || (format === "codex-plan" && !chatGPTPlan.data?.connected);
 
   function save() {
     if (!name.trim() || !model.trim()) {
@@ -1045,7 +1051,8 @@ function ProfileSheet({
                 </p>
               </div>
               <Switch
-                checked={streaming}
+                disabled={format === "codex-plan"}
+                checked={format === "codex-plan" || streaming}
                 onCheckedChange={(v) => dispatch({ type: "formFieldChanged", patch: { streaming: v } })}
                 aria-label={t("Streaming output")}
               />
@@ -1074,60 +1081,61 @@ function ProfileSheet({
             </div>
           </div>
 
-          <div className="grid gap-3 rounded-lg border p-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="grid gap-0.5">
-                <Label htmlFor="p-max-tokens" className="text-sm">
-                  {t("Output cap · max tokens")}
-                </Label>
-                <p className="text-muted-foreground text-xs">
-                  {t(
-                    'How many tokens a single reply may generate at most; sent with every request. 0 (default) = the field is not sent, leaving it to the server default. This is not the same thing as the "context window" above: that is the model\'s total capacity, used only locally to compute the compression threshold. Set it too low and a reasoning model gets truncated mid-thinking, unable to emit even a one-word answer.',
-                  )}
-                </p>
+          {format !== "codex-plan" && (
+            <div className="grid gap-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="grid gap-0.5">
+                  <Label htmlFor="p-max-tokens" className="text-sm">
+                    {t("Output cap · max tokens")}
+                  </Label>
+                  <p className="text-muted-foreground text-xs">
+                    {t(
+                      'How many tokens a single reply may generate at most; sent with every request. 0 (default) = the field is not sent, leaving it to the server default. This is not the same thing as the "context window" above: that is the model\'s total capacity, used only locally to compute the compression threshold. Set it too low and a reasoning model gets truncated mid-thinking, unable to emit even a one-word answer.',
+                    )}
+                  </p>
+                </div>
+                <Input
+                  id="p-max-tokens"
+                  type="number"
+                  min={0}
+                  className="w-28 shrink-0"
+                  value={maxTokens}
+                  onChange={(e) => dispatch({ type: "formFieldChanged", patch: { maxTokens: e.target.value } })}
+                  placeholder="0"
+                />
               </div>
-              <Input
-                id="p-max-tokens"
-                type="number"
-                min={0}
-                className="w-28 shrink-0"
-                value={maxTokens}
-                onChange={(e) => dispatch({ type: "formFieldChanged", patch: { maxTokens: e.target.value } })}
-                placeholder="0"
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4 border-t pt-3">
-              <div className="grid gap-0.5">
-                <Label className="text-sm">{t("Cap field name")}</Label>
-                <p className="text-muted-foreground text-xs">
-                  {usesOpenAIDefaultModel
-                    ? t(
-                        "Which key carries the cap. gpt-6-luna only accepts max_completion_tokens and rejects max_tokens with unsupported_parameter, so an unset value resolves to max_completion_tokens.",
-                      )
-                    : MAX_TOKENS_FIELD_HINTS[format]}
-                </p>
+              <div className="flex items-center justify-between gap-4 border-t pt-3">
+                <div className="grid gap-0.5">
+                  <Label className="text-sm">{t("Cap field name")}</Label>
+                  <p className="text-muted-foreground text-xs">
+                    {usesOpenAIDefaultModel
+                      ? t(
+                          "Which key carries the cap. gpt-6-luna only accepts max_completion_tokens and rejects max_tokens with unsupported_parameter, so an unset value resolves to max_completion_tokens.",
+                        )
+                      : MAX_TOKENS_FIELD_HINTS[format]}
+                  </p>
+                </div>
+                <Select
+                  value={format === "openai" ? maxTokensField : UNSET}
+                  onValueChange={(v) => dispatch({ type: "formFieldChanged", patch: { maxTokensField: v } })}
+                  disabled={format !== "openai"}
+                >
+                  <SelectTrigger className="w-56 shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MAX_TOKENS_FIELDS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.value === UNSET && usesOpenAIDefaultModel
+                          ? t("max_completion_tokens (default for gpt-6-luna)")
+                          : o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <Select
-                value={format === "openai" ? maxTokensField : UNSET}
-                onValueChange={(v) => dispatch({ type: "formFieldChanged", patch: { maxTokensField: v } })}
-                disabled={format !== "openai"}
-              >
-                <SelectTrigger className="w-56 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MAX_TOKENS_FIELDS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.value === UNSET && usesOpenAIDefaultModel
-                        ? t("max_completion_tokens (default for gpt-6-luna)")
-                        : o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
-          </div>
-
+          )}
           <div className="grid gap-3 rounded-lg border p-3">
             <div className="flex items-center justify-between gap-4">
               <div className="grid gap-0.5">
@@ -1257,6 +1265,7 @@ function ProfileSheet({
                   <SelectItem value="anthropic">Anthropic</SelectItem>
                   <SelectItem value="openai">OpenAI (Chat Completions)</SelectItem>
                   <SelectItem value="openai-responses">OpenAI (Responses API)</SelectItem>
+                  <SelectItem value="codex-plan">ChatGPT subscription (OAuth)</SelectItem>
                   <SelectItem value={OPENAI_COMPATIBLE_PRESET}>Custom OpenAI-compatible</SelectItem>
                   <SelectItem value="ollama">{t("Ollama (local, no key needed)")}</SelectItem>
                   <SelectItem value="bedrock-gateway">Bedrock gateway</SelectItem>
@@ -1271,11 +1280,13 @@ function ProfileSheet({
               <Input
                 id="p-model"
                 className="font-mono"
-                placeholder={format === "ollama" ? "llama3.2" : "claude-opus-4-8"}
+                placeholder={modelPlaceholder}
                 value={model}
                 onChange={(e) => dispatch({ type: "formFieldChanged", patch: { model: e.target.value } })}
               />
-              <ModelCatalog onPick={(preset) => dispatch({ type: "catalogPicked", preset, isNew })} />
+              {format !== "codex-plan" && (
+                <ModelCatalog onPick={(preset) => dispatch({ type: "catalogPicked", preset, isNew })} />
+              )}
               {/* Modal popovers own their scroll lock outside the sheet's portal. */}
               <Popover open={modelsOpen} onOpenChange={(o) => dispatch({ type: "modelsOpenChanged", open: o })} modal>
                 <PopoverTrigger asChild>
@@ -1284,7 +1295,11 @@ function ProfileSheet({
                     variant="outline"
                     size="icon"
                     className="shrink-0"
-                    disabled={loadingModels || format === "bedrock-gateway"}
+                    disabled={
+                      loadingModels ||
+                      format === "bedrock-gateway" ||
+                      (format === "codex-plan" && !chatGPTPlan.data?.connected)
+                    }
                     onClick={() => loadModels()}
                     title={t("Load available models from the API")}
                   >
@@ -1334,62 +1349,76 @@ function ProfileSheet({
             <ProfileWindowHint info={windowInfo} onUse={() => dispatch({ type: "useSuggestedContext" })} />
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="p-base-url">{baseLabel}</Label>
-            <Input
-              id="p-base-url"
-              className="font-mono"
-              placeholder={basePlaceholder}
-              value={baseUrl}
-              onChange={(e) => dispatch({ type: "formFieldChanged", patch: { baseUrl: e.target.value } })}
-            />
-            {(() => {
-              const suggestedUrl = suggestedBaseUrlFor(state.form);
-              if (!suggestedUrl) return null;
-              return (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="h-auto max-w-full whitespace-normal break-all p-0 text-start font-mono text-xs"
-                    onClick={() => dispatch({ type: "formFieldChanged", patch: { baseUrl: suggestedUrl } })}
-                  >
-                    {t("Use {url}", { url: suggestedUrl })}
-                  </Button>
-                </div>
-              );
-            })()}
-            {compatPreset && (
-              <p className="text-muted-foreground text-xs">
-                {t("Enter the OpenAI-compatible base URL from your provider or gateway, usually ending in /v1.")}
-              </p>
-            )}
-          </div>
+          {format === "codex-plan" && (
+            <p className="text-muted-foreground text-sm">
+              {chatGPTPlan.data?.connected
+                ? "Uses the server ChatGPT connection. Load an available account model, then test and save this profile."
+                : "Connect ChatGPT in the subscription card before creating this profile."}
+            </p>
+          )}
+          {format !== "codex-plan" && (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="p-base-url">{baseLabel}</Label>
+                <Input
+                  id="p-base-url"
+                  className="font-mono"
+                  placeholder={basePlaceholder}
+                  value={baseUrl}
+                  onChange={(e) => dispatch({ type: "formFieldChanged", patch: { baseUrl: e.target.value } })}
+                />
+                {(() => {
+                  const suggestedUrl = suggestedBaseUrlFor(state.form);
+                  if (!suggestedUrl) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-auto max-w-full whitespace-normal break-all p-0 text-start font-mono text-xs"
+                        onClick={() => dispatch({ type: "formFieldChanged", patch: { baseUrl: suggestedUrl } })}
+                      >
+                        {t("Use {url}", { url: suggestedUrl })}
+                      </Button>
+                    </div>
+                  );
+                })()}
+                {compatPreset && (
+                  <p className="text-muted-foreground text-xs">
+                    {t("Enter the OpenAI-compatible base URL from your provider or gateway, usually ending in /v1.")}
+                  </p>
+                )}
+              </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="p-api-key">{keyLabel}</Label>
-            <Input
-              id="p-api-key"
-              type="password"
-              placeholder={keyPlaceholder}
-              value={apiKey}
-              onChange={(e) => dispatch({ type: "formFieldChanged", patch: { apiKey: e.target.value } })}
-              // A masked field with no autocomplete hint looks like this site's
-              // login password: password managers fill it and Save persists the
-              // wrong secret over the stored key. new-password keeps them out.
-              autoComplete="new-password"
-              spellCheck={false}
-              data-1p-ignore="true"
-              data-lpignore="true"
-            />
-          </div>
-
+              <div className="grid gap-2">
+                <Label htmlFor="p-api-key">{keyLabel}</Label>
+                <Input
+                  id="p-api-key"
+                  type="password"
+                  placeholder={keyPlaceholder}
+                  value={apiKey}
+                  onChange={(e) => dispatch({ type: "formFieldChanged", patch: { apiKey: e.target.value } })}
+                  // A masked field with no autocomplete hint looks like this site's
+                  // login password: password managers fill it and Save persists the
+                  // wrong secret over the stored key. new-password keeps them out.
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                />
+              </div>
+            </>
+          )}
           {advancedSettings}
         </div>
 
         <div className="flex gap-2 border-t px-4 py-3">
-          <Button variant="outline" onClick={testConnection} disabled={testing}>
+          <Button
+            variant="outline"
+            onClick={testConnection}
+            disabled={testing || (format === "codex-plan" && !chatGPTPlan.data?.connected)}
+          >
             {testing ? <Loader2Icon className="animate-spin" /> : <PlugZapIcon />}
             {testing ? t("Testing…") : t("Test connection")}
           </Button>
@@ -1500,6 +1529,7 @@ export default function LLMPage() {
         </div>
       </div>
 
+      <ChatGPTPlanCard />
       <Tabs value={tab} onValueChange={setTab} className="flex-1">
         <TabsList>
           <TabsTrigger value="profiles">{t("Model profiles")}</TabsTrigger>

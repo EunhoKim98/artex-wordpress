@@ -32,7 +32,7 @@ export function profileAffinityModes(
 
 // LLM profile formats. The default in the create form is "anthropic"; "ollama" is the
 // keyless local-server format (base URL defaults to http://127.0.0.1:11434/v1).
-export type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway";
+export type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway" | "codex-plan";
 
 export type ProfileForm = {
   name: string;
@@ -126,6 +126,25 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
     case "formFieldChanged": {
       const { patch } = action;
       const form = { ...state.form, ...patch };
+      if (patch.format === "codex-plan" && state.form.format !== "codex-plan") {
+        Object.assign(form, {
+          apiKey: "",
+          baseUrl: "https://api.openai.com/v1",
+          model: "",
+          streaming: true,
+          extraBody: "{}",
+          thinkingType: "__unset__",
+          maxTokens: "0",
+          sessionHeaderMode: "off",
+          sessionRecoveryMode: "off",
+          promptCacheKeyMode: "off",
+          customHeaders: "",
+          clearCustomHeaders: true,
+        });
+      }
+      if (state.form.format === "codex-plan" && patch.format && patch.format !== "codex-plan") {
+        form.baseUrl = "";
+      }
       if (patch.cw !== undefined) form.contextMode = "manual";
       if (form.model !== state.form.model) form.catalogFormat = undefined;
       if (form.contextMode === "catalog" && (form.model !== state.form.model || form.format !== state.form.format)) {
@@ -172,7 +191,8 @@ export function profileSheetReducer(state: ProfileSheetState, action: ProfileShe
       const { form } = state;
       const { id, format } = action.preset;
       // Never reroute a configured endpoint or a credential when choosing a model.
-      const separateDeployment = form.format === "ollama" || form.format === "bedrock-gateway";
+      const separateDeployment =
+        form.format === "ollama" || form.format === "bedrock-gateway" || form.format === "codex-plan";
       const setFormat =
         action.isNew && !form.baseUrl.trim() && !form.apiKey && !form.customHeaders && !separateDeployment;
       const compatible = format === "compatible";

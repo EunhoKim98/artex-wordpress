@@ -2400,6 +2400,21 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
+	if p.Format == "codex-plan" {
+		if strings.TrimSpace(p.APIKey) != "" {
+			writeErr(w, 400, "ChatGPT profiles use OAuth; do not enter an API key")
+			return
+		}
+		if strings.TrimSpace(p.Model) == "" {
+			writeErr(w, 400, "select a ChatGPT account model")
+			return
+		}
+		if s.chatGPT == nil || !s.chatGPT.Status().Connected {
+			writeErr(w, 400, "Continue with ChatGPT before saving this profile")
+			return
+		}
+		p.BaseURL, p.ExtraBody, p.CustomHeaders = agent.ChatGPTPlanBaseURL, "{}", ""
+	}
 	var stored *db.LLMProfile
 	if p.ID != 0 {
 		var err error
@@ -2448,7 +2463,7 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	// A blank api_key keeps the stored key (db.SaveProfile). That key may only
 	// stay with the provider, endpoint and proxy it was saved for, whatever the
 	// format: a changed route needs the key entered again.
-	if stored != nil && !sameRoute {
+	if stored != nil && !sameRoute && p.Format != "codex-plan" {
 		if strings.TrimSpace(p.APIKey) == "" {
 			if p.Format == "bedrock-gateway" {
 				writeErr(w, 400, "enter the bearer token when changing the Bedrock gateway endpoint or proxy")
@@ -2474,7 +2489,7 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.ClearCustomHeaders = true
 	}
-	p.Streaming = body.Streaming == nil || *body.Streaming
+	p.Streaming = p.Format == "codex-plan" || body.Streaming == nil || *body.Streaming
 	p.KeepRequestTimeout = body.RequestTimeoutSeconds == nil
 	if body.RequestTimeoutSeconds != nil {
 		p.RequestTimeoutSeconds = *body.RequestTimeoutSeconds
@@ -3083,6 +3098,10 @@ func (s *Server) checkModelRoute(ctx context.Context, cfg agent.Config) error {
 // Every completion provider the server builds uses it, so a stored profile the
 // guard refuses gets no request, and no key, at run time.
 func (s *Server) guardModelConfig(cfg agent.Config) agent.Config {
+	if cfg.Format == agent.FormatCodexPlan {
+		cfg.PlanAuth = s.chatGPT
+		cfg.BaseURL, cfg.APIKey, cfg.Stream = agent.ChatGPTPlanBaseURL, "", true
+	}
 	guard := newModelURLGuard(s)
 	checkURL := true
 	if isDefaultOllama(cfg) {
@@ -3206,6 +3225,10 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	provider := strings.TrimSpace(req.Provider)
+	if provider == "codex-plan" {
+		s.pgListPlanModels(w, r, req.Proxy)
+		return
+	}
 	// Ollama serves its model list keyless on the local server: no key gate.
 	if apiKey == "" && provider != "ollama" {
 		msg := "no API Key provided"

@@ -29,6 +29,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/archivestore"
+	"github.com/Autumn-27/artex/codexauth"
 	"github.com/Autumn-27/artex/cvss"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
@@ -54,6 +55,7 @@ var BuildVersion = "dev"
 // Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
+	chatGPT       *codexauth.Manager
 	dreamer       *dreamerService
 	dnslogService dnslogService
 	dnslogWG      sync.WaitGroup
@@ -288,6 +290,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		provByProfile:  map[int64]*provEntry{},
 		taskAgents:     map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1),
 		loginLimit: newLoginLimiter(time.Now), pwdLimit: newLoginLimiter(time.Now)}
+	s.chatGPT = codexauth.New(filepath.Join(keyDir, "chatgpt-plan.json"))
+	s.chatGPT.OnChange = func() { s.reapplyActiveProfile() }
+	go func() { <-ctx.Done(); s.chatGPT.Cancel() }()
 	if m != nil && m.pg != nil && m.traffic != nil {
 		m.pg.SetDecoyTrafficChecker(m.traffic.SuspectedDecoys)
 	}
@@ -772,6 +777,9 @@ func (s *Server) loadLLMConfig() (agent.Config, bool) {
 
 func (s *Server) profileConfig(p *db.LLMProfile) (agent.Config, bool) {
 	cfg, ok := configFromProfile(p)
+	if cfg.Format == agent.FormatCodexPlan && (s.chatGPT == nil || !s.chatGPT.Status().Connected) {
+		ok = false
+	}
 	s.applyProfileRetry(&cfg, p)
 	return cfg, ok
 }
@@ -793,7 +801,7 @@ func configFromProfile(p *db.LLMProfile) (agent.Config, bool) {
 	cfg.ContextWindowK = p.ContextWindowK
 	cfg.ThinkingType = p.ThinkingType
 	cfg.ReasoningEffort = p.ReasoningEffort
-	cfg.Stream = p.Streaming
+	cfg.Stream = p.Streaming || cfg.Format == agent.FormatCodexPlan
 	cfg.MaxTokens, cfg.MaxTokensField = p.MaxTokens, p.MaxTokensField
 	cfg.RequestTimeout = time.Duration(db.ClampRequestTimeoutSeconds(p.RequestTimeoutSeconds)) * time.Second
 	cfg.ExtraBody = p.ExtraBody
@@ -1603,6 +1611,10 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/llm/pool", perm.Authenticated, s.pgLLMPoolStatus)
 	s.handle(mux, "POST /api/llm/pool/reset", perm.Authenticated, s.pgLLMPoolReset)
 	s.handle(mux, "POST /api/llm/models", perm.Authenticated, s.pgListModels)
+	s.handle(mux, "GET /api/chatgpt-plan/status", perm.Authenticated, s.chatGPTPlanStatus)
+	s.handle(mux, "POST /api/chatgpt-plan/sign-in", perm.Authenticated, s.chatGPTPlanSignIn)
+	s.handle(mux, "POST /api/chatgpt-plan/cancel", perm.Authenticated, s.chatGPTPlanCancel)
+	s.handle(mux, "POST /api/chatgpt-plan/disconnect", perm.Authenticated, s.chatGPTPlanDisconnect)
 
 	// interception rule management
 	s.handle(mux, "GET /api/intercept/rules", perm.Authenticated, s.interceptListRules)

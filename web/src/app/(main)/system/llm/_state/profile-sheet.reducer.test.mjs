@@ -291,3 +291,15 @@ test("affinity requires opt-in for new and legacy profiles and preserves explici
     { sessionHeaderMode: "auto", sessionRecoveryMode: "auto", promptCacheKeyMode: "auto" },
   );
 });
+
+
+test("ChatGPT OAuth format clears API credentials and requires an account model", () => {
+  const before = createProfileSheetState({ ...form, format: "openai", apiKey: "old-key", model: "old-model", baseUrl: "https://gateway.invalid/v1", extraBody: '{"old":true}', customHeaders: "X-Test: secret", streaming: false }, "old-key-hint");
+  const result = profileSheetReducer(before, { type: "formFieldChanged", patch: { format: "codex-plan" } });
+  assert.equal(result.form.apiKey, "");
+  assert.equal(result.form.model, "");
+  assert.equal(result.form.baseUrl, "https://api.openai.com/v1");
+  assert.equal(result.form.customHeaders, "");
+  assert.equal(result.form.extraBody, "{}");
+  assert.equal(result.form.streaming, true);
+});

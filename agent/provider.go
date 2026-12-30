@@ -35,7 +35,16 @@ import (
 )
 
 // Config describes the LLM backend resolved from the environment.
+// PlanTokenSource supplies only this server's explicitly authorized ChatGPT grant.
+type PlanTokenSource interface {
+	Token(context.Context) (string, error)
+}
+
+const FormatCodexPlan llm.Format = "codex-plan"
+const ChatGPTPlanBaseURL = "https://api.openai.com/v1"
+
 type Config struct {
+	PlanAuth PlanTokenSource
 	// Zero Options preserves legacy behavior. Explicit options enable affinity.
 	llmpolicy.Options
 	Format  llm.Format
@@ -193,7 +202,7 @@ func normalizeOllamaBaseURL(raw string) string {
 
 // NeedsAPIKey reports whether this provider format requires an API key to be
 // usable. Ollama (local server) is keyless; every cloud format needs one.
-func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama }
+func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama && c.Format != FormatCodexPlan }
 
 // CompactionWindow returns the model context window in TOKENS for compaction
 // thresholds, resolved from the user-configured size (ContextWindowK). 0/unset →
@@ -277,6 +286,12 @@ func FromEnv() (Config, bool) {
 		Stream: !isFalsy(os.Getenv("ARTEX_LLM_STREAM")),
 	}
 	switch prov {
+	case "codex-plan":
+		c.Format, c.BaseURL, c.APIKey = FormatCodexPlan, ChatGPTPlanBaseURL, ""
+		if c.Model == "" {
+			return Config{}, false
+		}
+		c.Stream = true
 	case "openai":
 		c.Format = llm.FormatOpenAI
 		c.APIKey = oaiKey
@@ -340,6 +355,8 @@ func ConfigFrom(provider, model, baseURL, apiKey, proxy string) Config {
 		Stream:  true, // streaming by default; the caller overrides per profile
 	}
 	switch strings.TrimSpace(provider) {
+	case "codex-plan":
+		c.Format, c.BaseURL, c.APIKey = FormatCodexPlan, ChatGPTPlanBaseURL, ""
 	case "openai":
 		c.Format = llm.FormatOpenAI
 		// provider appends "/chat/completions"; tolerate a full endpoint URL.
@@ -398,6 +415,8 @@ func isFalsy(s string) bool {
 // ("anthropic"/"openai"/"openai-responses"/"ollama").
 func (c Config) Provider() string {
 	switch c.Format {
+	case FormatCodexPlan:
+		return "codex-plan"
 	case llm.FormatOpenAI:
 		return "openai"
 	case llm.FormatOpenAIResponses:
@@ -452,6 +471,19 @@ func (c Config) NewProvider() (llm.Provider, error) {
 	wireFormat := c.Format
 	baseURL := c.BaseURL
 	apiKey := c.APIKey
+	if c.Format == FormatCodexPlan {
+		if c.PlanAuth == nil {
+			return nil, errors.New("Continue with ChatGPT before using this profile")
+		}
+		if strings.TrimSpace(c.Model) == "" {
+			return nil, errors.New("select a model available to your ChatGPT account")
+		}
+		wireFormat, baseURL, apiKey = llm.FormatOpenAIResponses, ChatGPTPlanBaseURL, "oauth"
+		qt := client.Transport.(quotaAwareTransport)
+		qt.preserve429 = true
+		client.Transport = &planTransport{next: qt, token: c.PlanAuth.Token}
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	// Ollama speaks OpenAI's Chat Completions on the wire. Bundle the keyless
 	// defaults here so an Ollama config can never leak toward the SDK's env-
 	// driven fallbacks: BaseURL to OpenAI's public endpoint, APIKey to
@@ -526,18 +558,22 @@ func (c Config) NewProvider() (llm.Provider, error) {
 	if c.RatePerSecond > 0 || c.RatePerMinute > 0 {
 		lc.RateLimit = &llm.RateLimit{PerSecond: c.RatePerSecond, PerMinute: c.RatePerMinute}
 	}
-	if c.Options == (llmpolicy.Options{}) {
-		return llm.NewProvider(lc)
-	}
-	_, err = attachAffinity(client, &lc, c)
-	if err != nil {
-		return nil, err
+	if c.Options != (llmpolicy.Options{}) {
+		if _, err = attachAffinity(client, &lc, c); err != nil {
+			return nil, err
+		}
 	}
 	inner, err := llm.NewProvider(lc)
 	if err != nil {
 		return nil, err
 	}
-	return &affinityProvider{inner: inner}, nil
+	if c.Options != (llmpolicy.Options{}) {
+		inner = &affinityProvider{inner: inner}
+	}
+	if c.Format == FormatCodexPlan {
+		inner = &codexPlanProvider{inner: inner, token: c.PlanAuth.Token}
+	}
+	return inner, nil
 }
 
 // IsQuotaExhaustedMessage reports explicit balance, billing, credit, or
@@ -634,7 +670,8 @@ func (t extraBodyTransport) RoundTrip(req *http.Request) (*http.Response, error)
 // 402 lets a task router fail over immediately while retaining the original
 // response body for provider-specific classification and audit logs.
 type quotaAwareTransport struct {
-	base http.RoundTripper
+	preserve429 bool
+	base        http.RoundTripper
 	// sessionHeaderKey, when non-empty, is the HTTP header name each request
 	// carries; its value is the session id read from the request context. Empty
 	// disables it. See Config.SessionHeaderKey.
@@ -675,7 +712,7 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	// capture before being replaced.
 	resp.Body = capt.TeeResponse(resp.StatusCode, resp.Body)
 
-	if resp.StatusCode != http.StatusTooManyRequests {
+	if resp.StatusCode != http.StatusTooManyRequests || t.preserve429 {
 		return resp, nil
 	}
 	body, readErr := io.ReadAll(resp.Body)

@@ -414,7 +414,13 @@ type ProfileReload = { active_profile_reload?: "applied" | "inactive" | "failed"
 
 export class UnconfirmedTaskCreationError extends Error {}
 
+export type ChatGPTPlanStatus = { connected: boolean; in_progress: boolean; email?: string; error?: string };
+
 export const api = {
+  chatGPTPlanStatus: () => get<ChatGPTPlanStatus>("/chatgpt-plan/status"),
+  chatGPTPlanSignIn: () => post<{ authorization_url: string }>("/chatgpt-plan/sign-in"),
+  chatGPTPlanCancel: () => post<ChatGPTPlanStatus>("/chatgpt-plan/cancel"),
+  chatGPTPlanDisconnect: () => post<ChatGPTPlanStatus & { revocation_confirmed: boolean }>("/chatgpt-plan/disconnect"),
   previewLLMPolicy: (input: LLMPolicyInput) => post<LLMCachePolicy>("/llm/policy", input),
   // Backend application version (injected via ldflags at release, default "dev").
   // build.commit fills in the source revision for local builds, so the top bar
