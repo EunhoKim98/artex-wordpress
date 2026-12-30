@@ -1009,6 +1009,11 @@ func (b *sharedBrowser) refreshScreencast() {
 	if sid == "" {
 		return
 	}
+	if b.cfg.Ego != nil {
+		// A newly-created Ego target can remain behind its native browser UI.
+		// Show the owned task page before asking Chromium for painted frames.
+		_, _ = conn.Call(ctx, sid, "Page.bringToFront", nil)
+	}
 	_, _ = conn.Call(ctx, sid, "Page.enable", nil)
 	_, _ = conn.Call(ctx, sid, "Page.startScreencast", map[string]any{
 		"format": "jpeg", "quality": 70,

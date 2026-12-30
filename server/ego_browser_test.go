@@ -122,12 +122,23 @@ func TestEgoTaskBrowserLifecycle(t *testing.T) {
 		defer ws.Close()
 		for {
 			var request struct {
-				ID int64 `json:"id"`
+				ID     int64  `json:"id"`
+				Method string `json:"method"`
 			}
 			if err := ws.ReadJSON(&request); err != nil {
 				return
 			}
-			if err := ws.WriteJSON(map[string]any{"id": request.ID, "result": json.RawMessage(`{}`)}); err != nil {
+			result := json.RawMessage(`{}`)
+			if request.Method == "Target.getTargets" {
+				result = json.RawMessage(`{"targetInfos":[]}`)
+			}
+			if request.Method == "Target.createTarget" {
+				result = json.RawMessage(`{"targetId":"ego-start-page"}`)
+				if err := ws.WriteJSON(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "ego-start-page", "type": "page", "url": "about:blank", "title": ""}}}); err != nil {
+					return
+				}
+			}
+			if err := ws.WriteJSON(map[string]any{"id": request.ID, "result": result}); err != nil {
 				return
 			}
 		}
@@ -175,6 +186,9 @@ func TestEgoTaskBrowserLifecycle(t *testing.T) {
 		st := b.Status()
 		if !st.Running || st.Provider != "ego" || st.ProfileScope != "task-"+task {
 			t.Fatalf("status: %+v", st)
+		}
+		if len(st.Tabs) != 1 || st.Tabs[0].URL != "about:blank" {
+			t.Fatalf("Ego without startup tabs did not acquire a page: %+v", st.Tabs)
 		}
 	}
 	b.Stop()

@@ -4,10 +4,12 @@ ARTEX의 작업 브라우저를 Windows에 설치된 Ego Lite에 연결하는 �
 Playwright MCP는 도구 인터페이스로 유지하고, 브라우저 프로세스를 Windows의
 `ego.exe`로 변경한다. Ego의 `ego-browser` SDK로 MCP 도구를 교체하는 기능은 아니다.
 
-현재 상태: 브리지 프로토콜과 ARTEX 연동은 자동 테스트로 검증했다. 실제 Ego Lite의
-설치와 CDP 실행 호환성, 화면 스트림, Playwright MCP 전체 연결은 아직 검증하지 못했다.
-이 환경의 자동 승인 검토가 공식 설치 프로그램 실행을 `blocked by policy`로 차단했다.
-실사용 전 아래 연결 확인을 완료해야 한다. 기본 배포의 Chromium 설정은 유지된다.
+현재 상태: Windows Ego Lite **0.6.6.32**로 실제 브리지 실행을 검증했다.
+전용 프로필 생성, CDP 연결, 작업 프록시를 통한 HTTP 탐색, 스크린샷,
+라이브 화면 스트림과 프레임 응답이 정상 동작한다. 설치된 Ego를 대상으로
+실행하는 선택적 통합 테스트도 제공한다. Playwright MCP 0.0.86의 초기화,
+도구 조회, `browser_navigate`, `browser_snapshot`도 실제 Ego에서 검증했다.
+그 외 도구 전체와 로그인/인수인계의 종단 간 검증은 별도다.
 
 ## 구성
 
@@ -27,6 +29,9 @@ Ego HTTP/CONNECT → Windows 로컬 프록시 → 인증된 WebSocket → ARTEX 
 - 작업별 프로필은 `%APPDATA%\ARTEX\ego-profiles` 아래에 별도로 저장한다.
   같은 작업의 로그인은 유지되며, 한 번에 하나의 작업 브라우저만 실행한다.
   작업이 바뀌면 이전 프로세스를 닫고 다른 프로필을 사용한다.
+- Ego가 일반 페이지 없이 native browser UI만 띄우는 경우에는 ARTEX가 초기 빈
+  작업 탭을 만들고 활성화한다. 기존 페이지는 CDP snapshot으로 복원하며,
+  라이브 뷰를 시작할 때 해당 작업 페이지를 앞으로 가져와 화면을 그리게 한다.
 - 작업 범위, 대상 게이트, DNS/IP 검증, 캡처 CA SPKI, CDP 수집, 사람 제어권 처리는
   기존 ARTEX 경로를 사용한다. 일반 HTTP/CONNECT를 이 경로로 전달한다.
   QUIC와 프록시 외 WebRTC UDP를 제한하는 실행 인수도 사용한다.
@@ -57,11 +62,13 @@ Ego HTTP/CONNECT → Windows 로컬 프록시 → 인증된 WebSocket → ARTEX 
 3. `.env`의 기존 배포 설정을 사용하여 Docker를 다시 빌드하고 실행한다.
 
    ```powershell
-   docker compose -f docker-compose.yml -f docker-compose.ego.yml up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.desktop.yml -f docker-compose.ego.yml up -d --build
    ```
 
    `keys/ego-bridge.token`은 먼저 생성되어 있어야 한다. 토큰 파일 마운트는 읽기 전용이며,
-   파일이 없을 때 디렉터리를 자동 생성하지 않는다. 이후 재시작에도 두 Compose 파일을 사용한다.
+   파일이 없을 때 디렉터리를 자동 생성하지 않는다. 이후 재시작에도 세 Compose 파일을 사용한다.
+   Docker Desktop overlay는 패널과 실행기의 작업 디렉터리를 같은 named volume에
+   두고 Linux 파일 권한 검사를 유지한다. Compose 2.24.4 이상의 `!override` 지원이 필요하다.
 4. ARTEX의 Function → Browser에서 `Ego Lite` 배지를 확인한다. 로그인할 작업의
    **Task ID**를 입력하고 Start browser를 누른다. 또는 그 작업의 에이전트 브라우저
    호출로 시작한다. 작업이 없는 독립 세션은 허용하지 않는다.
@@ -105,22 +112,56 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/artex-ego-bridge
 
 브리지 테스트는 인증, 콜백 origin 제한, 작업 프로필 분리, CDP와 프록시 왕복,
 활성 연결 폐기, 실제 서버 외부 핸들러를 통한 콜백 연결을 검증한다.
-모의 CDP 서버를 사용하므로 Ego 실제 실행 시험을 대체하지 않는다.
+기본 테스트는 모의 CDP 서버를 사용한다. Windows에 설치된 Ego의 실제 호환성
+시험은 다음과 같이 별도로 실행한다. 환경 변수가 없거나 Windows가 아니면 건너뛴다.
+
+```powershell
+$env:ARTEX_EGO_TEST_EXECUTABLE = 'C:/Program Files/Citro Labs/ego lite/Application/ego.exe'
+go test ./internal/egobridge -run TestInstalledEgoTaskBrowser -v
+```
+
+같은 테스트에서 MCP 도구까지 확인하려면 `ARTEX_EGO_TEST_MCP_CLI`에 설치된
+Playwright MCP의 `cli.js` 경로를 지정하고 Node.js를 PATH에 둔다. 이 테스트는
+패키지를 다운로드하지 않는다. 검증에 사용한 MCP 버전은 Dockerfile과 같은 0.0.86이다.
+
+이 시험은 임시 ARTEX 프로필과 자체 제공 HTTP 프록시를 사용하고 외부 대상에
+접속하지 않는다. 제품 정보가 Chromium 코어 이름인 `Chrome/160.0.8195.45`로
+나오는 것은 정상이며, 시작한 실행 파일은 서명된 `ego.exe`다.
 
 2026-12-30 이 작업 환경에서 확인한 범위:
 
 - Windows amd64 브리지 교차 빌드와 실제 Windows 프로세스 실행.
 - Windows 및 Docker Desktop 컨테이너에서 인증된 `/v1/health` 접근 성공.
   Compose와 같은 `host.docker.internal:host-gateway` 설정으로도 확인했다.
-  키가 없는 요청은 HTTP 401, 설치 상태는 `installed=false`였다.
+  키가 없는 요청은 HTTP 401. 설치 전 `installed=false`, 설치 후 `installed=true`를 확인했다.
+- 설치된 Ego를 사용하는 Windows 네이티브 테스트를 포함한 브리지 테스트 6건 통과.
 - Go 브라우저 관련 테스트, 브리지 및 Ego 연동의 race 검사,
   변경 패키지 vet와 TypeScript 검사.
-- 두 Compose 파일의 결합 설정 검사와 PowerShell 스크립트 구문 검사.
+- Compose 파일의 결합 설정 검사와 PowerShell 스크립트 구문 검사.
 
 확장된 테스트 중 발견된 기존 finding 모의 행 2곳은 새 source metadata 열을
 포함하도록 갱신했다. DB를 사용하는 실제 작업 실행과 모델 성능 비교는 이 연결
-검증에 포함하지 않았다. 임시 health 확인용 브리지 프로세스는 종료했으며,
-배포 설정을 자동으로 활성화하지 않았다.
+검증에 포함하지 않았다. 최초 구현 당시의 설치 차단은 사용자가 공식 설치를
+완료한 후 해소되었고, Windows 브리지는 별도 프로세스로 실행한다.
+
+## 로컬 Docker 배포 검증
+
+2026-12-30 Windows Docker Desktop / Compose 5.6.0에서 서버, 실행기, PostgreSQL을
+소스 이미지로 빌드하고 실행했다. 관리자 웹 로그인과 인증된 health API,
+패널과 실행기의 실제 작업 파일 공유를 확인했다. Docker 서버에서 Windows Ego를
+작업 프로필로 실행한 후 HTTPS 페이지 탐색과 SSE 라이브 JPEG 프레임
+(검증 프레임 51,283 bytes)을 확인하고 화면 내용도 직접 검토했다.
+
+페이지가 없는 Ego 시작 상태는 회귀 테스트로 재현한 뒤 초기 탭 생성과 활성화로
+해결했다. 설치된 Ego/MCP를 사용하는 네이티브 테스트는 두 차례 연속 통과했고,
+Windows의 일시적인 SQLite 파일 잠금은 정상 stdio 종료와 제한된 임시 폴더 정리
+대기로 처리한다. 이 정리는 해당 테스트가 생성한 프로필에만 적용한다.
+
+이번 배포의 모델 API 설정은 비어 있으며, 자율 점검 실행이나 성과 측정은 하지
+않았다. 브라우저 검증용 작업은 일시 정지하고 대상 게이트를 켠 상태로 남겼으며,
+Turbo와 운영자 제어권은 해제했다. 재시작은 `.env`의 세 Compose 파일 설정을
+유지한 채 `docker compose up -d`를 사용한다. Windows를 재부팅했다면 브리지도
+다시 실행해야 한다.
 
 공식 근거: [Ego Lite 저장소](https://github.com/citrolabs/ego-lite),
 [Windows 설치 문서](https://github.com/citrolabs/ego-lite/blob/98d33c9de9d3a3d5dcfe1fe9cea64c8cf0feb29f/skills/ego-browser/references/install-windows.md).

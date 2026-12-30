@@ -46,8 +46,15 @@ services:
       - skills:/app/skills
 
   artex-runner:
-    # The runner shares the panel's skills volume read-only into every worker.
-    volumes:
+    # Share the same data volume as the panel. Keeping the base host binds for
+    # /app/data/tasks and /app/data/egress-audit would give the runner a different
+    # workspace from the panel and hide uploads and task output from each other.
+    # Replace the list so the old, more-specific child binds cannot shadow data.
+    # The runner already holds the engine socket; keys remain a separate volume
+    # and are deliberately not mounted here.
+    volumes: !override
+      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - data:/app/data
       - skills:/app/skills:ro
 
 volumes:

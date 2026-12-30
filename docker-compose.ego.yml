@@ -1,5 +1,5 @@
 # Windows Ego Lite task browser. See docs/ego-browser.ko.md.
-# docker compose -f docker-compose.yml -f docker-compose.ego.yml up -d --build
+# docker compose -f docker-compose.yml -f docker-compose.desktop.yml -f docker-compose.ego.yml up -d --build
 services:
   artex:
     environment:

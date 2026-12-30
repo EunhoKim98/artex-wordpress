@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -86,6 +87,50 @@ func (b *sharedBrowser) launchEgo(ctx context.Context, scope, proxy, pin string)
 	if _, err = conn.Call(ctx, "", "Target.setDiscoverTargets", map[string]any{"discover": true}); err != nil {
 		b.stopLocked()
 		return fmt.Errorf("Ego target discovery: %w", err)
+	}
+	// Ego can start without a regular page target. Seed the live view from a
+	// snapshot, and create an owned blank page when the profile has no pages.
+	raw, err := conn.Call(ctx, "", "Target.getTargets", nil)
+	var targets struct {
+		TargetInfos []cdpTargetInfo `json:"targetInfos"`
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &targets)
+	}
+	if err != nil {
+		b.stopLocked()
+		return fmt.Errorf("Ego initial pages: %w", err)
+	}
+	found := false
+	initialTarget := ""
+	for _, target := range targets.TargetInfos {
+		if target.Type == "page" {
+			found = true
+			if initialTarget == "" {
+				initialTarget = target.TargetID
+			}
+			event, _ := json.Marshal(map[string]any{"targetInfo": target})
+			b.onEvent("Target.targetCreated", "", event)
+		}
+	}
+	if !found {
+		created, createErr := conn.Call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"})
+		err = createErr
+		var page struct {
+			TargetID string `json:"targetId"`
+		}
+		if err == nil {
+			err = json.Unmarshal(created, &page)
+			initialTarget = page.TargetID
+		}
+		if err != nil || initialTarget == "" {
+			b.stopLocked()
+			return errors.New("Ego could not create its initial task page")
+		}
+	}
+	if _, err = conn.Call(ctx, "", "Target.activateTarget", map[string]any{"targetId": initialTarget}); err != nil {
+		b.stopLocked()
+		return fmt.Errorf("Ego initial page activation: %w", err)
 	}
 	go b.watch(nil, conn, conn.Done())
 	go b.captchaLoop(conn)
