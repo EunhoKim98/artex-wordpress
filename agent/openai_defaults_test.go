@@ -6,10 +6,60 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Autumn-27/norma/llm"
 )
+
+// A non-default reasoning model must not receive the legacy cap on OpenAI's
+// endpoint. Assert the real provider's outbound body, without a live model call.
+func TestOpenAIReasoningModelsUseCompletionTokenCap(t *testing.T) {
+	t.Setenv("OPENAI_BASE_URL", "")
+	for _, tc := range []struct{ model, base, field, want string }{
+		{"gpt-5.6-sol", "https://api.openai.com/v1", "", "max_completion_tokens"},
+		{"gpt-5-mini", "", "", "max_completion_tokens"},
+		{"gpt-6.2-sol", "", "", "max_completion_tokens"},
+		{"o3", "", "", "max_completion_tokens"},
+		{"o4-mini", "", "", "max_completion_tokens"},
+		{"gpt-4o", "", "", "max_tokens"},
+		{"gpt-5.6-sol", "https://gateway.example/v1", "", "max_tokens"},
+		{"gpt-5.6-sol", "", "max_tokens", "max_tokens"},
+	} {
+		t.Run(tc.model+tc.base+tc.field, func(t *testing.T) {
+			cfg := Config{Format: llm.FormatOpenAI, Model: tc.model, BaseURL: tc.base, APIKey: "fixture", MaxTokensField: tc.field}
+			ApplyOpenAIDefaults(&cfg)
+			var body map[string]json.RawMessage
+			cfg.HTTPTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}]}`))}, nil
+			})
+			p, err := cfg.NewProvider()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, _, err = p.Complete(t.Context(), llm.CompletionRequest{MaxTokens: 128, Messages: []llm.Message{llm.UserText("Reply OK")}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(body[tc.want]) != "128" {
+				t.Fatalf("output cap %s = %s, want 128 (legacy cap=%s)", tc.want, body[tc.want], body["max_tokens"])
+			}
+			other := "max_tokens"
+			if tc.want == other {
+				other = "max_completion_tokens"
+			}
+			if _, exists := body[other]; exists {
+				t.Fatalf("both output cap fields were sent")
+			}
+			if _, exists := body["reasoning_effort"]; exists {
+				t.Fatal("cap default unexpectedly changed reasoning effort")
+			}
+		})
+	}
+}
 
 func TestOpenAIDefaultModel(t *testing.T) {
 	t.Setenv("ARTEX_LLM_PROVIDER", "")

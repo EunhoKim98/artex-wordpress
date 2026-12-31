@@ -44,18 +44,27 @@ func openAIUsesOfficialEndpoint(baseURL string) bool {
 	return strings.EqualFold(u.Scheme, "https") && strings.EqualFold(u.Hostname(), "api.openai.com")
 }
 
-// ApplyOpenAIDefaults fills the request parameters the default Chat
-// Completions model requires when a config resolves to it and leaves them
-// unset: reasoning_effort "none" and the max_completion_tokens output-cap
-// key. Explicitly configured values are kept.
+// ApplyOpenAIDefaults fills unset Chat Completions parameters. OpenAI's
+// reasoning models need max_completion_tokens; only the default model also
+// receives reasoning_effort "none". Custom gateways retain their legacy cap
+// unless the default model or an explicit field was selected.
 func ApplyOpenAIDefaults(c *Config) {
-	if c == nil || c.Format != llm.FormatOpenAI || strings.TrimSpace(c.Model) != DefaultOpenAIModel {
+	if c == nil || c.Format != llm.FormatOpenAI {
 		return
 	}
-	if strings.TrimSpace(c.ReasoningEffort) == "" {
+	model := strings.TrimSpace(c.Model)
+	isDefault := model == DefaultOpenAIModel
+	if isDefault && strings.TrimSpace(c.ReasoningEffort) == "" {
 		c.ReasoningEffort = DefaultOpenAIReasoningEffort
 	}
-	if strings.TrimSpace(c.MaxTokensField) == "" {
+	reasoningModel := false
+	for _, family := range []string{"gpt-5", "gpt-6", "o1", "o3", "o4"} {
+		if model == family || strings.HasPrefix(model, family+"-") || strings.HasPrefix(model, family+".") {
+			reasoningModel = true
+			break
+		}
+	}
+	if strings.TrimSpace(c.MaxTokensField) == "" && (isDefault || (reasoningModel && openAIUsesOfficialEndpoint(c.BaseURL))) {
 		c.MaxTokensField = llm.MaxTokensFieldCompletion
 	}
 }
