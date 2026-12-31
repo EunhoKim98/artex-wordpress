@@ -20,6 +20,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/internal/wordfencereport"
 	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
@@ -990,21 +991,23 @@ func (s *Server) toolGetTaskNodeDetail() actool.CoreTool {
 // caller task fails closed.
 func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 	return wrTool("update_finding_report",
-		"Write/update the [detailed report] of a registered vulnerability (full Markdown text, replaces the old content wholesale). Pass as finding_id the id report_finding returned (the number in \"finding recorded: <id>\"). A report should cover: vulnerability overview, impact and harm, reproduction steps, evidence/PoC, and fix recommendations.",
+		"Write/update the detailed report of a registered vulnerability. Pass the exploration finding node ID returned by report_finding. Cover overview, impact, exact reproduction, evidence and remediation. In WordPress bounty mode, wordfence_report is mandatory: prepare the structured Wordfence submission fields using the exact dropdown ID, keep unknown facts empty, and write concise factual English. Never invent versions, CWE, environment or proof. The host leaves human certifications/consent unanswered and records AI use. Manual Wordfence drafts cannot be overwritten by this tool.",
 		objSchema(map[string]any{
 			"finding_id":       map[string]any{"type": "integer", "description": "target vulnerability id (the id returned by report_finding)"},
 			"report":           strParam("full report text, Markdown format"),
+			"wordfence_report": wordfenceDetailsSchema(),
 			"evidence_version": map[string]any{"type": "integer", "description": "evidence version returned by get_finding_traffic; prevents the report from overwriting newer evidence changes"},
 			"poe_level":        map[string]any{"type": "integer", "description": "proof-of-exploitation level 0-4: 1 error/timing/response variation, 2 structural manipulation, 3 actual data extracted, 4 critical impact. L3 is the minimum for verified. Omit or 0 when not proven."},
 			"evidence_quotes":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "exact lines copied from a bound proof/verification response body (get_finding_traffic). Never from memory; the server checks each one verbatim after whitespace normalization."},
 		}, "finding_id", "report"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
-				EvidenceVersion *int64          `json:"evidence_version"`
-				FindingID       json.RawMessage `json:"finding_id"`
-				Report          string          `json:"report"`
-				PoELevel        *int            `json:"poe_level"`
-				EvidenceQuotes  []string        `json:"evidence_quotes"`
+				EvidenceVersion *int64                   `json:"evidence_version"`
+				FindingID       json.RawMessage          `json:"finding_id"`
+				Report          string                   `json:"report"`
+				Wordfence       *wordfencereport.Details `json:"wordfence_report"`
+				PoELevel        *int                     `json:"poe_level"`
+				EvidenceQuotes  []string                 `json:"evidence_quotes"`
 			}
 			_ = json.Unmarshal(in, &a)
 			nodeID := parseProfileID(a.FindingID) // reuses the "number or numeric string" parser
@@ -1043,7 +1046,15 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			if err := report.UnsupportedClaim(a.Report); err != nil {
 				return actool.Errorf("report not saved: " + err.Error()), nil
 			}
-			n, err := s.m.pg.SetFindingReportVersionByNodeID(ctx, nodeID, a.Report, a.EvidenceVersion)
+			if agent.WordfenceBountyRequired() && a.Wordfence == nil {
+				return actool.Errorf("Wordfence mode requires wordfence_report submission fields; leave unknown facts empty and do not fabricate them"), nil
+			}
+			var n int64
+			if a.Wordfence != nil {
+				n, err = s.m.pg.SetFindingReportWithWordfence(ctx, nodeID, a.Report, a.EvidenceVersion, *a.Wordfence)
+			} else {
+				n, err = s.m.pg.SetFindingReportVersionByNodeID(ctx, nodeID, a.Report, a.EvidenceVersion)
+			}
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
@@ -1112,6 +1123,7 @@ func (s *Server) seedOrchestrationTools() {
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
 	s.refreshBuiltinToolSchemas()
+	s.seedWordfenceReportSchema()
 	s.seedAutoDefaultBindings()
 	s.seedAutoGoalConstraintBindings()
 	s.seedPlannerDefaultBindings()

@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { WordfenceReportPanel } from "@/components/wordfence-report-panel";
 import { useQueryState } from "@/hooks/use-query-state";
 import { intlLocale, t } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
@@ -380,7 +381,12 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
         />
         <FindingRetestPanel findingId={id} readOnly={finding.inherited} onCompleted={load} />
       </TabsContent>
-      <TabsContent value="report" className="wrap-anywhere min-w-0">
+      <TabsContent value="report" className="wrap-anywhere min-w-0 space-y-4">
+        <WordfenceReportPanel
+          findingId={finding.finding_id ?? id}
+          contextTask={contextTaskId || undefined}
+          readOnly={finding.inherited}
+        />
         <DetailedReport report={preview} />
       </TabsContent>
       <TabsContent value="lineage" className="min-w-0">

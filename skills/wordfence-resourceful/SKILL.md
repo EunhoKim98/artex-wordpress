@@ -60,3 +60,11 @@ Workers must verify the installed slug/version and minimum attacker role before 
 Before preparing a report, independently reproduce on a clean supported configuration; preserve baseline/proof/retest traffic and code locations, counterevidence, version hashes, and exact steps. Use `finding-evidence` and existing ARTEX binding/retest tools. Check novelty/duplicates and the current program/estimator again. Do not submit externally without the operator's explicit instruction. Never mark an issue accepted, payable, or guaranteed; Wordfence makes that decision.
 
 Before any authorized submission, verify the account's actual tier and available report capacity. Keep findings confidential and exclusive to Wordfence until their disclosure; do not submit the same issue to another program in parallel. Findings in software the researcher develops do not qualify for a bounty.
+
+## Wordfence submission draft
+
+In bounty mode, `update_finding_report` also requires `wordfence_report`: factual technical fields matching the submission form. Include software type/name/slug, confirmed affected version and comparator, description, exact vulnerability dropdown ID, impact (one sentence, at most 200 characters), CWE, minimum authentication, public code references, supporting references, contributors, working PoC/format, and exact PHP/WordPress/MySQL versions and special settings. Leave unknown facts empty; the editor shows outstanding fields. Write concise, evidence-specific English without filler or unsupported conclusions.
+
+Dropdown IDs for the current admitted directions are 15 (RCE), 25 (upload leading to RCE), 27 (PHP-inclusive read), 31 (PHP-inclusive deletion), 51 (options update **only if `default_role` can be updated**), 1 (admin authentication bypass), and 5 (admin privilege escalation). Other settings changes are not type 51. The complete editor catalog is not an expansion of the Planner research scope.
+
+The host records AI use for generated drafts and leaves human PoC certification, other-CNA/vendor declarations and agreement unanswered. Never set those on the operator's behalf. A manually edited draft is protected; ask the operator to review proposed changes instead of overwriting it. Attach only real captured evidence; video absence is a pending deliverable, never invent or synthesize a demonstration.

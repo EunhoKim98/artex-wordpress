@@ -72,6 +72,8 @@ vulnerability until proven.
 
 ## Retest / verify
 
+For this fork's WordPress bounty mode, `update_finding_report` requires the additional `wordfence_report` technical draft. Follow `wordfence-resourceful` for form fields and exact dropdown IDs. Unknown facts stay blank. The host keeps AI disclosure and human certifications separate; do not self-certify or overwrite a manually edited submission draft. A report edit never creates proof or substitutes for recorded traffic.
+
 Use **`retester`** for confirmed findings. Re-run original repro under original or fixed conditions;
 preserve original evidence/reports; verdict enum is `reproduced` / `fixed` / `inconclusive`. Move to
 `fixed` only on evidence. Don't discard prior evidence. `retests`, `finding_retests`.
