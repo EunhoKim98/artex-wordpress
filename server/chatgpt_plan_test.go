@@ -26,6 +26,7 @@ func TestChatGPTPlanConnectionTestUsesServerGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	var hits atomic.Int32
+	var blueHits atomic.Int32
 	fake, roots := newTestTLSServer(t, []string{"api.openai.com"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Host != "api.openai.com" || r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "Bearer fixture-plan-token" {
@@ -37,6 +38,9 @@ func TestChatGPTPlanConnectionTestUsesServerGrant(t *testing.T) {
 		}
 		if body["stream"] != true || body["store"] != false || body["model"] != "account-model" {
 			t.Error("connection test did not preserve the plan request contract")
+		}
+		if programs, ok := body["access_programs"].(map[string]any); ok && programs["cyber"] == "daybreak_blue" {
+			blueHits.Add(1)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\n"))
@@ -56,9 +60,19 @@ func TestChatGPTPlanConnectionTestUsesServerGrant(t *testing.T) {
 	if hits.Load() != 2 {
 		t.Fatalf("expected two authenticated completions, got %d", hits.Load())
 	}
+	resp := postJSON(t, s.testLLM, "/api/llm/test", map[string]any{
+		"provider": "codex-plan", "model": "account-model", "extra_body": blueExtraBody,
+	})
+	if resp["ok"] != true || blueHits.Load() != 1 {
+		t.Fatalf("OAuth connection test must forward the selected access program: %v", resp)
+	}
+	access, ok := resp["access_program"].(map[string]any)
+	if !ok || access["requested"] != "daybreak_blue" || access["confirmed"] != false {
+		t.Fatalf("missing response metadata must not confirm Daybreak: %v", access)
+	}
 	s.chatGPT = codexauth.New(filepath.Join(t.TempDir(), "missing.json"))
-	resp := postJSON(t, s.testLLM, "/api/llm/test", map[string]any{"provider": "codex-plan", "model": "account-model"})
-	if resp["ok"] != false || hits.Load() != 2 {
+	resp = postJSON(t, s.testLLM, "/api/llm/test", map[string]any{"provider": "codex-plan", "model": "account-model"})
+	if resp["ok"] != false || hits.Load() != 3 {
 		t.Fatal("disconnected plan must fail before sending a request")
 	}
 }

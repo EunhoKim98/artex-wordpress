@@ -15,6 +15,7 @@ import { ApiError, apiFetch, errorMessage, getToken } from "@/lib/api-fetch";
 import { clearSession } from "@/lib/auth";
 import type { ChatMention } from "@/lib/chat-mentions";
 import { shouldUseChunkedUpload, type UploadOptions, uploadFilesChunked } from "@/lib/chunked-upload";
+import type { AccessProgramStatus } from "@/lib/daybreak";
 import {
   findingPoCBundlePath,
   findingVerifyReplayPath,
@@ -1516,6 +1517,7 @@ export const api = {
   testSavedLLMProfile: (profile_id: number) =>
     post<{
       ok: boolean;
+      access_program?: AccessProgramStatus;
       error?: string;
       request_timeout_seconds?: number;
       latency_ms?: number;
@@ -1543,6 +1545,7 @@ export const api = {
     // reply = the model's actual reply (truncated); the backend marks a profile that replies with nothing as failed
     post<{
       ok: boolean;
+      access_program?: AccessProgramStatus;
       error?: string;
       latency_ms?: number;
       model?: string;

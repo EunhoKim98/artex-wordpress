@@ -2,12 +2,24 @@ import { catalogNeedsBaseUrl, MODEL_CATALOG, profileWindow, suggestedBaseUrlFor 
 import {
   createProfileSheetState,
   profileAffinityModes,
+  profileFormatOf,
   profileSheetReducer,
   profileTimeoutConfirmed,
   profileTimeoutInput,
   profileTimeoutSaveStatus,
   profileTimeoutUpdate,
 } from "./profile-sheet.reducer.ts";
+
+test("editing a saved OAuth profile preserves its format and Daybreak settings", () => {
+  const extraBody = '{"access_programs":{"cyber":"daybreak_blue"}}';
+  assert.equal(profileFormatOf("codex-plan"), "codex-plan");
+  const opened = reduce([
+    { type: "opened", form: { ...form, format: profileFormatOf("codex-plan"), extraBody }, keyHint: "" },
+  ]);
+  assert.equal(opened.form.format, "codex-plan");
+  assert.equal(opened.form.extraBody, extraBody);
+});
+
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -292,9 +304,20 @@ test("affinity requires opt-in for new and legacy profiles and preserves explici
   );
 });
 
-
 test("ChatGPT OAuth format clears API credentials and requires an account model", () => {
-  const before = createProfileSheetState({ ...form, format: "openai", apiKey: "old-key", model: "old-model", baseUrl: "https://gateway.invalid/v1", extraBody: '{"old":true}', customHeaders: "X-Test: secret", streaming: false }, "old-key-hint");
+  const before = createProfileSheetState(
+    {
+      ...form,
+      format: "openai",
+      apiKey: "old-key",
+      model: "old-model",
+      baseUrl: "https://gateway.invalid/v1",
+      extraBody: '{"old":true}',
+      customHeaders: "X-Test: secret",
+      streaming: false,
+    },
+    "old-key-hint",
+  );
   const result = profileSheetReducer(before, { type: "formFieldChanged", patch: { format: "codex-plan" } });
   assert.equal(result.form.apiKey, "");
   assert.equal(result.form.model, "");

@@ -33,6 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { daybreakTestMessage, extraBodyForFormat } from "@/lib/daybreak";
 import {
   OPENAI_COMPATIBLE_BASE_PLACEHOLDER,
   OPENAI_COMPATIBLE_PRESET,
@@ -47,6 +48,7 @@ import { cn } from "@/lib/utils";
 
 import { CachePolicyPreview } from "./_components/cache-policy-preview";
 import { ChatGPTPlanCard, useChatGPTPlan } from "./_components/chatgpt-plan";
+import { DaybreakSetting } from "./_components/daybreak-setting";
 import { ModelCatalog, ProfileWindowHint } from "./_components/model-catalog";
 import { ProfileRetryFields, RetryPolicyPanel, ZERO_OVERRIDE } from "./_components/retry";
 import { initialLLMPageState, llmPageReducer } from "./_state/llm-page.reducer";
@@ -56,6 +58,7 @@ import {
   type ProfileForm,
   type ProfileFormat,
   profileAffinityModes,
+  profileFormatOf,
   profileSheetReducer,
   profileTimeoutConfirmed,
   profileTimeoutInput,
@@ -365,13 +368,7 @@ function PoolSheet({
 function profileFormOf(profile: LLMProfile | null): ProfileForm {
   return {
     name: profile?.name ?? "",
-    format:
-      profile?.format === "openai" ||
-      profile?.format === "openai-responses" ||
-      profile?.format === "ollama" ||
-      profile?.format === "bedrock-gateway"
-        ? profile.format
-        : "anthropic",
+    format: profileFormatOf(profile?.format),
     // UI-only preset, never stored: re-derived from the saved base URL when a profile reopens.
     compatPreset: openAICompatiblePresetSelected(profile?.format, profile?.base_url),
     model: profile?.model ?? "",
@@ -485,16 +482,12 @@ function ProfileSheet({
     dispatch({ type: "formFieldChanged", patch });
 
   function extraBodyForRequest(): string | null {
-    if (format !== "openai-responses") return "{}";
-    const value = extraBody.trim() || "{}";
     try {
-      const parsed = JSON.parse(value);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("object required");
+      return extraBodyForFormat(format, extraBody);
     } catch {
       toast.error(t("Extra arguments must be a JSON object"));
       return null;
     }
-    return value;
   }
 
   // Editing reloads the saved profile; creating resumes the unfinished draft.
@@ -598,8 +591,10 @@ function ProfileSheet({
         return;
       }
       // Show the reply too: only when the model demonstrably spoke is this the same as working inside a session.
+      const access =
+        format === "codex-plan" || format === "openai-responses" ? daybreakTestMessage(r.access_program) : null;
       if (r.ok)
-        toast.success(
+        (access?.warning ? toast.warning : toast.success)(
           t("Draft connection succeeded · {latency}ms · {model}", {
             latency: r.latency_ms ?? "?",
             model: r.model ?? model,
@@ -607,6 +602,7 @@ function ProfileSheet({
           {
             description: [
               r.reply ? t("Reply: {reply}", { reply: r.reply }) : "",
+              access?.text,
               r.policy
                 ? t("Platform: {platform}; session header: {header}; cache key: {key}; recovery: {recovery}", {
                     platform: r.policy.platform,
@@ -646,8 +642,14 @@ function ProfileSheet({
       if (!r.ok) toast.error(t("Connection failed: {error}", { error: r.error ?? t("unknown") }));
       else if (r.request_timeout_seconds === undefined)
         toast.warning(t("Connected, but the server did not confirm the timeout used for this test."));
-      else
-        toast.success(t("Connected · {latency}ms · {model}", { latency: r.latency_ms ?? "?", model: r.model ?? "?" }));
+      else {
+        const access =
+          format === "codex-plan" || format === "openai-responses" ? daybreakTestMessage(r.access_program) : null;
+        (access?.warning ? toast.warning : toast.success)(
+          t("Connected · {latency}ms · {model}", { latency: r.latency_ms ?? "?", model: r.model ?? "?" }),
+          { description: access?.text },
+        );
+      }
     },
     onError: (e) => toast.error(t("Test error: {error}", { error: e.message })),
   });
@@ -770,6 +772,9 @@ function ProfileSheet({
       {/* Keep the retry inputs' local text and the cache preview mounted when collapsed. */}
       <CollapsibleContent forceMount className="data-[state=closed]:hidden">
         <div className="flex flex-col gap-4 pt-4">
+          {(format === "codex-plan" || format === "openai-responses") && (
+            <DaybreakSetting extraBody={extraBody} onChange={(value) => setField({ extraBody: value })} />
+          )}
           {format === "openai-responses" && (
             <div className="grid gap-2">
               <Label htmlFor="p-extra-body">{t("Extra arguments (JSON)")}</Label>

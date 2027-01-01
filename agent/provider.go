@@ -518,14 +518,11 @@ func (c Config) NewProvider() (llm.Provider, error) {
 			client.Transport = openAIReasoningEffortNoneTransport{base: client.Transport}
 		}
 	}
-	extraBody, err := ParseExtraBody(c.ExtraBody)
+	extraBody, err := ParseExtraBodyForFormat(c.Format, c.ExtraBody)
 	if err != nil {
 		return nil, err
 	}
 	if len(extraBody) > 0 {
-		if wireFormat != llm.FormatOpenAIResponses {
-			return nil, errors.New("extra arguments require the OpenAI Responses format")
-		}
 		client.Transport = extraBodyTransport{base: client.Transport, extraBody: extraBody}
 	}
 	lc := llm.Config{
@@ -878,6 +875,19 @@ func clipBody(s string) string {
 // endpoint/key actually work. Returns the round-trip latency and the model's
 // reply text.
 func TestConnection(ctx context.Context, c Config) (time.Duration, string, error) {
+	return testConnection(ctx, c, nil)
+}
+
+func TestConnectionWithAccessProgram(ctx context.Context, c Config) (time.Duration, string, ConnectionAccessProgram, error) {
+	access := connectionAccessProgram(c.ExtraBody, nil)
+	lat, reply, err := testConnection(ctx, c, &access)
+	if err != nil {
+		access.Confirmed = false
+	}
+	return lat, reply, access, err
+}
+
+func testConnection(ctx context.Context, c Config, access *ConnectionAccessProgram) (time.Duration, string, error) {
 	prov, err := c.NewProvider()
 	if err != nil {
 		return 0, "", err
@@ -890,6 +900,9 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	// this Capture on the context and fills in each HTTP attempt's status and body.
 	ctx, capt := llmrec.NewCapture(ctx)
 	defer logTestConnection(c, capt)
+	if access != nil {
+		defer func() { *access = connectionAccessProgram(c.ExtraBody, capt.Attempts()) }()
+	}
 	// A connection test is a one-shot path that bypasses agentcore's session loop, so
 	// nobody attaches a session id to the context. For endpoints configured with a
 	// SessionHeaderKey (e.g. opencode zen mandates the x-opencode-session header and

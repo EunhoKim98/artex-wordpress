@@ -34,6 +34,16 @@ export function profileAffinityModes(
 // keyless local-server format (base URL defaults to http://127.0.0.1:11434/v1).
 export type ProfileFormat = "anthropic" | "openai" | "openai-responses" | "ollama" | "bedrock-gateway" | "codex-plan";
 
+export function profileFormatOf(format?: string): ProfileFormat {
+  return format === "openai" ||
+    format === "openai-responses" ||
+    format === "ollama" ||
+    format === "bedrock-gateway" ||
+    format === "codex-plan"
+    ? format
+    : "anthropic";
+}
+
 export type ProfileForm = {
   name: string;
   format: ProfileFormat;

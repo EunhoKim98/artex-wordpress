@@ -2460,7 +2460,7 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "Continue with ChatGPT before saving this profile")
 			return
 		}
-		p.BaseURL, p.ExtraBody, p.CustomHeaders = agent.ChatGPTPlanBaseURL, "{}", ""
+		p.BaseURL, p.CustomHeaders = agent.ChatGPTPlanBaseURL, ""
 	}
 	var stored *db.LLMProfile
 	if p.ID != 0 {
@@ -2498,13 +2498,8 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	sameRoute := stored != nil && sameLLMRoute(p.Format, p.BaseURL, p.Proxy, stored.Format, stored.BaseURL, stored.Proxy)
 	p.ExtraBody = resolveExtraBody(body.ExtraBody, stored, sameRoute)
-	extra, err := agent.ParseExtraBody(p.ExtraBody)
-	if err != nil {
+	if _, err := agent.ParseExtraBodyForFormat(llm.Format(p.Format), p.ExtraBody); err != nil {
 		writeErr(w, 400, err.Error())
-		return
-	}
-	if len(extra) > 0 && p.Format != "openai-responses" {
-		writeErr(w, 400, "extra arguments require the OpenAI Responses format")
 		return
 	}
 	// A blank api_key keeps the stored key (db.SaveProfile). That key may only

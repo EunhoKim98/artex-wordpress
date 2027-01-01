@@ -2332,13 +2332,8 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	agent.ApplyOpenAIDefaults(&cfg)
 	cfg.ExtraBody = resolveExtraBody(req.ExtraBody, stored,
 		stored != nil && sameLLMCredentialRoute(cfg, stored.Format, stored.BaseURL, stored.Proxy))
-	extra, err := agent.ParseExtraBody(cfg.ExtraBody)
-	if err != nil {
+	if _, err := agent.ParseExtraBodyForFormat(cfg.Format, cfg.ExtraBody); err != nil {
 		writeErr(w, 400, err.Error())
-		return
-	}
-	if len(extra) > 0 && cfg.Format != llm.FormatOpenAIResponses {
-		writeErr(w, 400, "extra arguments require the OpenAI Responses format")
 		return
 	}
 	// The custom session header name follows that profile too: when non-empty, the test request also sends it (value is a one-off random session id,
@@ -2449,15 +2444,16 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// Retry params do [not] go into the connection test: the test has a 30s hard timeout, and stacking the configured retry counts/long intervals on top
 	// would only turn a perfectly usable endpoint into a "timeout failure". The test asks "does this endpoint work at all"; retry pacing
 	// is a runtime concern.
-	lat, reply, err := agent.TestConnection(r.Context(), cfg)
+	lat, reply, access, err := agent.TestConnectionWithAccessProgram(r.Context(), cfg)
 	if err != nil {
-		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error(), "access_program": access})
 		return
 	}
 	// Return the model's actual reply so a "passed" test has evidence: you can see it really spoke, not just an HTTP 200.
 	writeJSON(w, 200, map[string]any{
 		"ok": true, "latency_ms": lat.Milliseconds(), "model": cfg.Model, "reply": truncateReply(reply),
 		"request_timeout_seconds": int(cfg.RequestTimeout / time.Second),
+		"access_program":          access,
 		"policy":                  func() llmpolicy.Policy { p, _ := cfg.CachePolicy(); return p }(),
 	})
 }

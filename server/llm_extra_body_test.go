@@ -7,15 +7,67 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/codexauth"
 	"github.com/Autumn-27/artex/db"
 )
 
 const blueExtraBody = `{"access_programs":{"cyber":"daybreak_blue"}}`
+
+func TestChatGPTPlanExtraBodySave(t *testing.T) {
+	m, s := runtimeGuardServer(t)
+	path := filepath.Join(t.TempDir(), "grant.json")
+	raw, _ := json.Marshal(map[string]any{"access_token": "fixture", "refresh_token": "fixture", "scope": "chatgpt.tokens.use.direct", "expires_at": time.Now().Add(time.Hour).Unix()})
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.chatGPT = codexauth.New(path)
+	s.modelLookupIP = publicLookup
+	for _, tc := range []struct {
+		name   string
+		extra  any
+		omit   bool
+		want   string
+		status int
+	}{
+		{"set Blue", blueExtraBody, false, blueExtraBody, 200},
+		{"omitted preserves", nil, true, blueExtraBody, 200},
+		{"clear", "{}", false, "{}", 200},
+		{"unsupported extra rejected", `{"service_tier":"flex"}`, false, blueExtraBody, 400},
+		{"invalid tier rejected", `{"access_programs":{"cyber":"invented"}}`, false, blueExtraBody, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := fmt.Sprintf("t-plan-extra-%d", time.Now().UnixNano())
+			id, err := m.pg.SaveProfile(&db.LLMProfile{Name: name, Format: "codex-plan", Model: "account-model", BaseURL: agent.ChatGPTPlanBaseURL, ExtraBody: blueExtraBody, Streaming: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = m.pg.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
+			form := map[string]any{"id": id, "name": name, "format": "codex-plan", "model": "account-model"}
+			if !tc.omit {
+				form["extra_body"] = tc.extra
+			}
+			rec := saveProfileRequest(s, form)
+			if rec.Code != tc.status {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body)
+			}
+			saved, err := m.pg.ProfileByID(id)
+			if err != nil || saved == nil {
+				t.Fatal("reload failed", err)
+			}
+			if saved.ExtraBody != tc.want || !saved.Streaming || saved.BaseURL != agent.ChatGPTPlanBaseURL || saved.APIKey != "" {
+				t.Fatal("OAuth profile contract or access program was not preserved")
+			}
+		})
+	}
+}
 
 func TestProfileExtraBodySaveRouteSemantics(t *testing.T) {
 	m, s := runtimeGuardServer(t)

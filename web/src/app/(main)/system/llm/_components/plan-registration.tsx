@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
+import { daybreakTestMessage } from "@/lib/daybreak";
 import { registerPlanProfile } from "@/lib/plan-profile-registration";
 import type { LLMProfile } from "@/lib/types";
 
@@ -24,7 +25,9 @@ export function PlanRegistration({
 }) {
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
-  const [testResult, setTestResult] = useState<{ model: string; ok: boolean; text: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ model: string; ok: boolean; warning?: boolean; text: string } | null>(
+    null,
+  );
   const catalog = useQuery({
     queryKey: ["chatgpt-plan-models", account],
     enabled: connected,
@@ -51,11 +54,13 @@ export function PlanRegistration({
       const result = registered
         ? await api.testSavedLLMProfile(Number(registered.id))
         : await api.testLLM("codex-plan", selected, "", "");
+      const access = daybreakTestMessage(result.access_program);
       setTestResult({
         model: selected,
         ok: result.ok,
+        warning: access.warning,
         text: result.ok
-          ? `연결 성공 · ${result.reply ?? "응답 확인됨"} (${result.latency_ms ?? 0} ms)`
+          ? `연결 성공 · ${result.reply ?? "응답 확인됨"} (${result.latency_ms ?? 0} ms)\n${access.text}`
           : result.error || "연결 테스트에 실패했습니다",
       });
     } catch (error) {
@@ -86,6 +91,10 @@ export function PlanRegistration({
 
   return (
     <div className="grid gap-3 border-t pt-4">
+      <p className="text-muted-foreground text-sm">
+        Daybreak 등급은 등록한 모델의 편집 → 고급 설정에서 선택합니다. 연결 테스트는 저장된 등급과 실제 적용 등급을
+        비교합니다.
+      </p>
       <div className="grid gap-2">
         <Label htmlFor="plan-model">사용할 ChatGPT / Codex 모델</Label>
         <select
@@ -144,7 +153,10 @@ export function PlanRegistration({
         </p>
       )}
       {connected && testResult?.model === selected && (
-        <p className={testResult.ok ? "text-sm" : "text-destructive text-sm"} role="status">
+        <p
+          className={`whitespace-pre-line text-sm ${!testResult.ok || testResult.warning ? "text-destructive" : ""}`}
+          role="status"
+        >
           {testResult.text}
         </p>
       )}

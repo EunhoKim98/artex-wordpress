@@ -1,0 +1,55 @@
+# Daybreak 설정과 검증
+
+## 설정
+
+1. `/system/llm/`의 **연결 인증**에서 개인 ChatGPT 계정을 연결하고 사용할 모델을 등록한다. API 키를 쓰는 경우에는 해당 API 프로젝트의 권한이 적용된다.
+2. **모델 프로필 → 편집 → 고급 설정 → Daybreak 접근 등급**에서 승인받은 등급을 선택한다. 기본값은 요청 필드를 생략하며, Standard는 일반 접근을 명시한다.
+3. 연결 테스트로 **요청 등급 / 실제 적용 등급**을 확인하고 저장한다. 저장된 값은 해당 프로필을 사용하는 대화·에이전트·Task에 전달된다. 기존 Task가 별도 프로필을 지정했다면 그 프로필도 확인해야 한다.
+
+Blue를 선택하면 요청에 `{"access_programs":{"cyber":"daybreak_blue"}}`가 포함된다. 선택 자체가 계정 권한을 부여하지는 않는다. OAuth는 이 필드만 추가로 허용하고 인증 정보·공식 주소·도구·입력·`stream:true`·`store:false` 규칙을 유지한다. Responses의 기존 추가 JSON 설정은 보존한다.
+
+## 모델과 계정
+
+2027-01-02 확인한 [공식 적용 기준](https://developers.openai.com/api/docs/guides/daybreak)에 따르면 `gpt-6-sol` 등은 Blue 적용 대상이며 `gpt-6.1-sol` 등 일부 모델에서 거절 완화를 사용하려면 Red 승인이 필요하다. 계정 모델 목록은 모델 사용 가능성을 나타내며 Daybreak 승인 증명은 아니다. 모델별 기준은 변경될 수 있으므로 공식 문서를 확인한다.
+
+개인 ChatGPT의 Blue 승인과 API 프로젝트의 승인은 별개다. 개인 계정의 승인 상태는 [ChatGPT Cyber](https://chatgpt.com/cyber)에서 확인한다. 승인된 계정을 연결했는데도 실제 적용값이 `standard`이면 사용 계정·선택한 워크스페이스·모델·연결 방식의 지원 여부를 확인한다. 토큰·클라이언트 ID 교체나 다른 계정 자격 증명 가져오기로 우회하지 않는다. [공식 문제 해결 안내](https://help.openai.com/en/articles/20001259-daybreak-trusted-access-troubleshooting)를 참고한다.
+
+## 연결 테스트 해석
+
+| 결과 | 의미 |
+| --- | --- |
+| 연결 성공, Blue 적용 확인 | 완료 응답의 `access_programs.cyber`가 `daybreak_blue`이며 요청과 일치 |
+| 연결 성공, Daybreak 미적용 또는 요청 등급 불일치 | 일반 응답은 받았지만 요청한 등급과 실제 등급이 다름. `standard`는 Blue 적용 성공이 아님 |
+| Daybreak 적용 미확인 | 완료 응답이나 적용 메타데이터가 없거나 해석할 수 없음. 비활성화로 단정하지 않음 |
+| 연결 실패 | 인증·모델·네트워크·정책 오류 등을 확인. Daybreak 설정으로 모든 요청이 허용되지는 않음 |
+
+최종 HTTP 시도의 완료 응답만 판단한다. 스트리밍 도중의 `response.created`, 불완전 응답, 이전 재시도의 메타데이터로 성공을 표시하지 않는다. 연결 테스트는 도구 없는 짧은 응답만 확인하며 취약점 연구 작업을 재실행하지 않는다.
+
+## 참고 저장소와 변경 이유
+
+[EunhoKim98/artex-cs](https://github.com/EunhoKim98/artex-cs/tree/d9162160c9e6a3f22e6fc585123367c91a80fdeb)의 `CODEX_PLAN_MIGRATION.md`와 OAuth 전송 코드를 대조했다. 문서에는 동일한 공개 OAuth Responses 경로에서 `daybreak_blue`가 응답에 확인된 과거 기록이 있다. 해당 기록은 당시 계정·환경의 결과이며 현재 계정의 적용을 보증하지 않는다. 참고 저장소의 현행 코드가 등급을 강제로 부여하는 방식도 아니다.
+
+ARTEX는 OAuth 프로필의 추가 설정을 저장·테스트 경로에서 거부하거나 프런트엔드에서 비우고 있었다. 또한 저장된 OAuth 프로필을 다시 편집하면 형식을 Anthropic으로 잘못 복원해 OAuth 설정이 보이지 않는 문제가 있었다. 이를 수정하고 명시적인 등급 선택과 완료 응답 검증을 추가했다. 기존 모델 ID를 임의의 `-daybreak` 별칭으로 바꾸지 않는다.
+
+검증에는 OAuth 모의 TLS 서버의 실제 전송 검사, PostgreSQL 저장·유지·해제·잘못된 입력 거부, 응답 등급 판정, 프런트엔드 설정·등록 회귀 검사를 사용한다. 실제 배포 검증 결과는 아래에 기록한다.
+
+## 2027-01-02 배포 검증
+
+| 검사 | 결과 |
+| --- | --- |
+| 수정 전 재현 | OAuth 추가 설정 요청이 400으로 거부됨. 저장된 OAuth 프로필을 편집할 때 Anthropic으로 복원되는 오류도 테스트·실제 화면에서 확인 |
+| Go 회귀 검사 | OAuth 전송·인증·완료 처리, Daybreak 입력 검증·최종 응답 판정, 기존 Responses 동작 통과 |
+| PostgreSQL | 분리된 테스트 DB에서 OAuth 등급 저장·생략 시 유지·해제·부적합 값 거부 및 기존 경로별 설정 보존 검사 통과. 건너뛴 항목 없음 |
+| 프런트엔드 | 관련 테스트 32개 및 TypeScript 검사 통과. 변경 파일의 Biome 오류 없음(기존 페이지 경고 2건) |
+| 빌드·배포 | Docker 프런트엔드·Go 재빌드와 Compose 재기동 성공, ARTEX·runner·PostgreSQL 정상 상태 |
+| 실제 API | `gpt-6-sol`, Blue 요청, `ok:true`, `reply:OK`, 완료 응답의 실제 적용값은 **standard** |
+| 실제 화면 | Ego Lite에서 OAuth 형식 복원·Daybreak 선택·저장 성공. 연결 인증 탭의 저장된 모델 테스트가 **요청: daybreak_blue / 실제: standard** 표시 |
+| 저장 설정 | 기존 활성 `chatgpt` OAuth 프로필을 `gpt-6-sol` + `daybreak_blue` 요청으로 변경. 별도 API 키 프로필은 유지 |
+
+요청 전달·저장·표시는 수정되었지만 **현재 OAuth 연결의 Blue 적용은 확인되지 않았다**. 이 결과만으로 사용자의 개인 계정 승인 여부나 모든 OAuth 클라이언트의 지원 여부를 단정할 수는 없다. 승인된 개인 계정의 현재 자격과 이 연결 경로의 권한 전달을 추가 확인해야 한다. 바운티 연구 요청을 반복 실행하거나 실제 취약점 탐색 성공을 주장하지 않는다.
+
+지원 문의 시에는 아래와 같은 최소 재현 정보만 제공할 수 있다. 이 문서는 문의 초안이며 외부로 전송하지 않았다.
+
+> 개인 Daybreak Blue 승인을 받은 계정을 공개 ChatGPT OAuth 방식으로 연결했습니다. 2027-01-02 `POST https://api.openai.com/v1/responses`에 `model:gpt-6-sol`, `access_programs.cyber:daybreak_blue`, `stream:true`, `store:false`를 지정한 짧은 연결 테스트는 완료되었으나 응답의 적용값이 `standard`입니다. 계정의 현재 자격과 해당 OAuth 클라이언트/워크스페이스 경로에서의 Daybreak 지원·권한 전달을 확인 부탁드립니다.
+
+토큰, API 키, 클라이언트 등록 비밀, 민감한 연구 프롬프트는 문서·Git·지원 문의에 포함하지 않는다.

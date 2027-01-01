@@ -23,4 +23,8 @@ The connection-authentication and explicit model-registration workflow was compa
 
 See the [2027-01-01 verification record](verification-2027-01-01-oauth.ko.md) for the live account connection, UI registration and activation results.
 
+Daybreak is configured separately under **Model profiles → Edit → Advanced settings → Daybreak 접근 등급**. Both OAuth and Responses profiles persist `access_programs.cyber` for runtime requests and connection tests. OAuth accepts only this extra field and the official `standard`, `daybreak_blue`, `daybreak_red` values. Other Responses extras retain their existing behavior.
+
+The test distinguishes a working connection from Daybreak access: `access_program.requested` records the selected tier, `applied` comes only from the final successful completed response, and `confirmed` requires matching tiers (or a confirmed provider default when no tier was selected). Missing response metadata remains unconfirmed. See [Daybreak setup and verification](daybreak.ko.md). Neither a selected value nor an `OK` reply grants or proves entitlement.
+
 Protocol references: [registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations), and [accounts and sessions](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions).
