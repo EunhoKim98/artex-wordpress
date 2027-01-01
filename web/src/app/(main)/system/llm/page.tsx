@@ -1436,7 +1436,7 @@ function ProfileSheet({
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function LLMPage() {
-  const [tab, setTab] = useQueryState("tab", "profiles", ["profiles", "retry"]);
+  const [tab, setTab] = useQueryState("tab", "profiles", ["profiles", "connections", "retry"]);
   const [state, dispatch] = React.useReducer(llmPageReducer, initialLLMPageState);
   const { poolOpen } = state;
   // The drawer's open flag and its content are stored separately (see LLMProfileEditor). editing = null means create.
@@ -1529,12 +1529,33 @@ export default function LLMPage() {
         </div>
       </div>
 
-      <ChatGPTPlanCard />
       <Tabs value={tab} onValueChange={setTab} className="flex-1">
         <TabsList>
           <TabsTrigger value="profiles">{t("Model profiles")}</TabsTrigger>
+          <TabsTrigger value="connections" lang="ko">
+            연결 인증
+          </TabsTrigger>
           <TabsTrigger value="retry">{t("Retry & backoff")}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="connections" className="mt-4 grid gap-4" lang="ko">
+          <p className="text-muted-foreground text-sm">
+            계정 연결과 사용할 모델 등록을 관리합니다. API 키는 모델 편집에서 설정합니다.
+          </p>
+          <Card className="gap-0 py-4">
+            <CardContent className="grid gap-2 px-4">
+              <h2 className="font-medium">API 키 모델</h2>
+              <p className="text-muted-foreground text-sm">
+                OpenAI·Responses·Anthropic 호환 모델은 모델 편집에서 주소와 키를 설정합니다. Claude Code 구독 로그인은
+                사용하지 않습니다.
+              </p>
+              <Button variant="outline" className="w-fit" onClick={() => openEditor(null)}>
+                API 키 모델 추가
+              </Button>
+            </CardContent>
+          </Card>
+          <ChatGPTPlanCard profiles={profiles} onRegistered={load} />
+        </TabsContent>
 
         <TabsContent value="profiles" className="mt-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

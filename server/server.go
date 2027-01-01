@@ -2310,6 +2310,12 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	if req.Streaming != nil {
 		cfg.Stream = *req.Streaming
 	}
+	if cfg.Format == agent.FormatCodexPlan {
+		// The test builds its own guarded transport, but still needs the
+		// server-owned OAuth grant and streaming mode used by conversations.
+		cfg.PlanAuth = s.chatGPT
+		cfg.Stream = true
+	}
 	cfg.RequestTimeout = time.Duration(profileTimeoutSeconds(req.RequestTimeoutSeconds, stored)) * time.Second
 	// The output-cap key follows the profile as well: OpenAI reasoning models reject
 	// max_tokens with unsupported_parameter, so a profile set to max_completion_tokens

@@ -1514,10 +1514,14 @@ export const api = {
     context_window_k = 0,
   ) => post("/llm", { provider, model, base_url, proxy, api_key, rate_per_second, rate_per_minute, context_window_k }),
   testSavedLLMProfile: (profile_id: number) =>
-    post<{ ok: boolean; error?: string; request_timeout_seconds?: number; latency_ms?: number; model?: string }>(
-      "/llm/test",
-      { profile_id },
-    ),
+    post<{
+      ok: boolean;
+      error?: string;
+      request_timeout_seconds?: number;
+      latency_ms?: number;
+      model?: string;
+      reply?: string;
+    }>("/llm/test", { profile_id }),
   testLLM: (
     provider: string,
     model: string,

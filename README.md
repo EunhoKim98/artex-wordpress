@@ -11,7 +11,7 @@
 | WordPress 테스트베드 | WordPress·MariaDB·WP-CLI·Mailpit을 별도 Docker 환경으로 구성. 플러그인 ZIP/슬러그/버전별 설치·삭제, 역할별 계정, 파일·DB 스냅샷·복원·초기화 지원 | [테스트베드 가이드](testbed/wordpress/README.md) |
 | ARTEX ↔ WordPress 연결 | 작업별 호스트·IP·포트 범위 등록과 브라우저 대상 승인 핀 점검, 패널·워커·egress 프록시 통신 검사. Docker Desktop의 작업 파일 공유 수정 | [연결 및 검증](testbed/wordpress/README.md#artex에서-사용) |
 | Ego Lite 작업 브라우저 | Windows Ego Lite의 작업별 프로필·프록시·라이브 화면 연동. 키보드·마우스 입력 순서 보장, 탐색 오류·승인 안내, 종료 상태 정리. Playwright MCP 인터페이스 유지 | [Ego 연동](docs/ego-browser.ko.md) |
-| ChatGPT 구독 OAuth | System → LLM에서 ChatGPT 로그인, 계정의 모델 조회, 연결 테스트와 모델 프로필 등록 지원 | [OAuth 설정](docs/chatgpt-subscription.md) |
+| ChatGPT 구독 OAuth | System → LLM → 연결 인증에서 계정 로그인·모델 조회·연결 테스트·등록 및 활성화. 로그인과 모델 선택을 분리하고 기존 프로필 중복 등록 방지 | [OAuth 설정](docs/chatgpt-subscription.md) |
 | OpenAI 모델 호환성 | 공식 OpenAI의 GPT-5·GPT-6·o 계열에서 출력 제한 필드가 비어 있으면 `max_completion_tokens` 적용 | [운영 검증 결과](docs/verification-2026-12-31.ko.md) |
 | 모든 에이전트의 스킬 기본 선택 | Auto를 포함한 모든 에이전트에 모든 스킬을 기본 활성화. 새 스킬·새 에이전트에도 적용하며, 수동 체크 해제는 재시작 후에도 유지 | [스킬 설정 화면](http://127.0.0.1:8787/system/skills/) |
 | Wordfence Resourceful 연구 제한 | Planner가 매 회차 필수 스킬을 실제 호출하고, 공식 플러그인 메타데이터와 정책 사전 판정을 통과한 작업만 배정. 현재 기간에는 High Threat만 허용하며 SQLi·XXE는 보류 | [정책과 운영](docs/wordfence-resourceful.ko.md) |
@@ -75,6 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\testbed\wordpress\lab.ps1 
 - [Strix 비교 계획](docs/strix-comparison-adoption-plan.ko.md) · [구현 내용](docs/strix-adoption-implementation.ko.md)
 - [반복 평가 도구](scripts/benchmark/README.md) · [에이전트 실행 격리](docs/SANDBOX.md)
 - [2026-12-31 운영 검증 결과와 미검증 항목](docs/verification-2026-12-31.ko.md)
+- [2027-01-01 OAuth 연결 수정·실제 계정 검증](docs/verification-2027-01-01-oauth.ko.md)
 
 기능을 추가하거나 동작·설정을 변경할 때는 이 README의 변경 사항 표와 관련 상세 문서를 함께 갱신합니다. `.env`, 계정·OAuth 토큰·페어링 키, 플러그인 ZIP, DB·파일 스냅샷과 실행 결과는 Git에 포함하지 않습니다.
 

@@ -2,10 +2,12 @@
 
 Open **System → LLM** (`/system/llm/`) as the `ARTEX` administrator.
 
-1. In **ChatGPT subscription**, select **Continue with ChatGPT** and approve plan usage in the browser. If the popup is blocked, use **Open sign-in page**.
-2. Create a model profile and select **ChatGPT subscription (OAuth)** as its format.
-3. Load the connected account's models, select a model, and test the connection.
-4. Save the profile and select **Set as active**, or bind it to the intended agents/tasks.
+1. Open **연결 인증** (Connection authentication), then **ChatGPT로 로그인** and approve plan usage in the browser. If the popup is blocked, use **로그인 페이지 열기**.
+2. When the account shows **연결됨**, select a model from its catalog. Login connects the account; it does not create or activate a model profile.
+3. Use **연결 테스트** to send a minimal request and inspect the actual reply. Saved models are tested with their stored settings and the server's OAuth grant.
+4. Choose **모델 등록** to make it selectable in conversations, agents and tasks, or **등록 후 활성화** to also make it the active model. An existing OAuth profile is reused with its settings intact; **이 모델 활성화** activates that row without creating a duplicate.
+
+API-key models are still created/edited under **Model profiles**. OAuth models remain editable there too. A failed reauthorization attempt is displayed separately from an existing saved account connection; model catalog or inference failures remain visible. A connected status is not a guarantee of available quota or model access.
 
 An eligible ChatGPT account and permission to use its plan are required. Model availability and limits come from the selected account; no OpenAI API key is entered. The connection is shared by this ARTEX server, matching its existing global model-profile design. Only the built-in administrator can sign in, cancel sign-in, or disconnect it. Disconnect revokes the renewable session where possible and clears local tokens. If remote revocation cannot be confirmed, the UI directs the administrator to ChatGPT Settings. The issued account/client registration is retained for reauthorization; this version manages one server account.
 
@@ -16,5 +18,9 @@ The server stores its own grant in `keys/chatgpt-plan.json` inside the persisten
 Inference uses only `https://api.openai.com/v1/responses`, refreshes tokens before expiry, sends `store:false` and `stream:true`, namespaces ARTEX function tools, and requires `response.completed`. Synchronous helpers consume the stream internally. Unsupported preview request fields, including output caps and temperature, are omitted. Existing API-key profiles keep their original behavior.
 
 Adapted from the OAuth implementation in `EunhoKim98/artex-cs`, revision `26a13266e2f2b1ebb1351e35703b40a32cebd61b`, for this repository's provider, authentication, and global-profile architecture. No source credentials or deployment configuration are imported. Both projects use AGPL-3.0.
+
+The connection-authentication and explicit model-registration workflow was compared with [artex-cs](https://github.com/EunhoKim98/artex-cs/tree/d9162160c9e6a3f22e6fc585123367c91a80fdeb) on 2027-01-01. The connection-test path now binds the same server-owned grant as runtime inference; previously it returned `Continue with ChatGPT before using this profile` even after successful login. Regression coverage uses a local TLS endpoint and fixture tokens to check the official route, authenticated completion, forced streaming and rejection without a grant.
+
+See the [2027-01-01 verification record](verification-2027-01-01-oauth.ko.md) for the live account connection, UI registration and activation results.
 
 Protocol references: [registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference), [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations), and [accounts and sessions](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions).
