@@ -12,7 +12,7 @@
 | ARTEX ↔ WordPress 연결 | 작업별 호스트·IP·포트 범위 등록과 브라우저 대상 승인 핀 점검, 패널·워커·egress 프록시 통신 검사. Docker Desktop의 작업 파일 공유 수정 | [연결 및 검증](testbed/wordpress/README.md#artex에서-사용) |
 | Ego Lite 작업 브라우저 | Windows Ego Lite의 작업별 프로필·프록시·라이브 화면 연동. 키보드·마우스 입력 순서 보장, 탐색 오류·승인 안내, 종료 상태 정리. Playwright MCP 인터페이스 유지 | [Ego 연동](docs/ego-browser.ko.md) |
 | ChatGPT 구독 OAuth | System → LLM → 연결 인증에서 계정 로그인·모델 조회·연결 테스트·등록 및 활성화. 로그인과 모델 선택을 분리하고 기존 프로필 중복 등록 방지 | [OAuth 설정](docs/chatgpt-subscription.md) |
-| Daybreak 등급 설정·검증 | OAuth·Responses 모델 편집에서 Blue/Red/Standard 선택, 저장 후 대화·Task 요청에 반영. 연결 테스트에 요청 등급과 완료 응답의 실제 적용 등급을 구분해 표시 | [Daybreak 설정과 검증](docs/daybreak.ko.md) |
+| Daybreak 등급 설정·검증 | OAuth·Responses 모델 편집에서 Blue/Red/Standard 선택, 저장 후 대화·Task 요청에 반영. 요청 등급과 실제 적용 등급을 구분해 표시. 사이버 정책·접근 권한 거절은 별도로 안내하며 자동 재시도·모델 전환 중단 | [Daybreak 설정과 검증](docs/daybreak.ko.md) |
 | OpenAI 모델 호환성 | 공식 OpenAI의 GPT-5·GPT-6·o 계열에서 출력 제한 필드가 비어 있으면 `max_completion_tokens` 적용 | [운영 검증 결과](docs/verification-2026-12-31.ko.md) |
 | 모든 에이전트의 스킬 기본 선택 | Auto를 포함한 모든 에이전트에 모든 스킬을 기본 활성화. 새 스킬·새 에이전트에도 적용하며, 수동 체크 해제는 재시작 후에도 유지 | [스킬 설정 화면](http://127.0.0.1:8787/system/skills/) |
 | Wordfence Resourceful 연구 제한 | Planner가 매 회차 필수 스킬을 실제 호출하고, 공식 플러그인 메타데이터와 정책 사전 판정을 통과한 작업만 배정. 현재 기간에는 High Threat만 허용하며 SQLi·XXE는 보류 | [정책과 운영](docs/wordfence-resourceful.ko.md) |

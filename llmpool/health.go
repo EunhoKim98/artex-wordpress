@@ -13,6 +13,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/Autumn-27/artex/llmpolicy"
 )
 
 // backoff is the cooling-off ladder, indexed by trip count: the 1st trip cools
@@ -262,6 +264,9 @@ func (r *Registry) TripRateLimit(id int64, errMsg string, retryAfter time.Durati
 // It returns whether this call opened the breaker, and the shortened error
 // stored with it.
 func (r *Registry) RecordCall(ctx context.Context, id int64, stream, committed bool, err error) (tripped bool, errMsg string) {
+	if llmpolicy.IsAccessPolicyError(err) {
+		return false, "" // request rejection does not change provider availability
+	}
 	if id == 0 {
 		return false, ""
 	}

@@ -611,9 +611,8 @@ func TestWindowFilterChargesMaxTokens(t *testing.T) {
 	}
 }
 
-// A provider content/safety refusal (HTTP 400 with a known refusal code) fails
-// over, because a different model may accept the same request; a malformed 400
-// or a request-shape 400 that merely contains "safety" does not.
+// Cyber policy errors stop. Other refusal classifications preserve their
+// existing behavior; malformed 400s never trigger failover.
 func TestShouldFailoverContentPolicy(t *testing.T) {
 	ctx := context.Background()
 	cases := []struct {
@@ -621,7 +620,7 @@ func TestShouldFailoverContentPolicy(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{"openai cyber_policy", fmt.Errorf(`openai: status 400: {"error":{"code":"cyber_policy"}}`), true},
+		{"openai cyber_policy", fmt.Errorf(`openai: status 400: {"error":{"code":"cyber_policy"}}`), false},
 		{"openai moderation", fmt.Errorf("openai: status 400: content_policy_violation"), true},
 		{"openai invalid_prompt", fmt.Errorf(`openai: status 400: {"code":"invalid_prompt"}`), true},
 		{"azure content_filter", fmt.Errorf(`azure: status 400: {"code":"content_filter"}`), true},

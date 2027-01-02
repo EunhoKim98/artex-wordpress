@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/norma/harness"
 )
 
@@ -61,6 +62,7 @@ func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (st
 	// ReasonCompleted. Only the recorded stop reason tells the two apart.
 	stop := LastStopReason(ctx)
 	refused := reason == harness.ReasonCompleted && IsRefusalStop(stop)
+	policyBlocked := reason == harness.ReasonModelError && llmpolicy.IsAccessPolicyError(term.Err)
 
 	var sum string
 	if aborted {
@@ -84,6 +86,8 @@ func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (st
 		sum = "(run budget cap reached (" + string(reason) + "); wrap-up wrote back facts" + progressSuffix(term, tr) + "; no text summary this run)"
 	} else if refused {
 		sum = "(no text summary; provider refusal (stop_reason " + stop + "): " + firstLine(refusalHint, 80) + ")"
+	} else if policyBlocked {
+		sum = "(provider_policy_block · 제공자 정책 차단: 사이버 정책 또는 접근 권한 검사에서 요청이 거절되었습니다)"
 	} else {
 		hint := terminalReasonHint(reason)
 		sum = "(no text summary; terminal state " + terminalReasonLabel(reason) + ": " + firstLine(hint, 80) + ")"
@@ -93,7 +97,9 @@ func terminalText(ctx context.Context, term *harness.Terminal, tr *runTrace) (st
 	b.WriteString(sum)
 	b.WriteString("\n\n")
 	displayReason := terminalReasonLabel(reason)
-	if refused {
+	if policyBlocked {
+		fmt.Fprintf(&b, "- **Terminal state**: `provider_policy_block` (SDK: `%s`)\n\n%s\n\n", displayReason, llmpolicy.AccessPolicyHint)
+	} else if refused {
 		fmt.Fprintf(&b, "- **Terminal state**: `%s`, but the last model call ended with stop_reason `%s` - %s\n", displayReason, stop, refusalHint)
 	} else {
 		fmt.Fprintf(&b, "- **Terminal state**: `%s` - %s\n", displayReason, terminalReasonHint(reason))

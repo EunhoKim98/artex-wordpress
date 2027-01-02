@@ -416,7 +416,7 @@ func isContextErr(ctx context.Context, _ error) bool {
 }
 
 func shouldFailover(ctx context.Context, err error) bool {
-	if err == nil {
+	if err == nil || llmpolicy.IsAccessPolicyError(err) {
 		return false
 	}
 	if isContextErr(ctx, err) {
@@ -433,7 +433,8 @@ func shouldFailover(ctx context.Context, err error) bool {
 	case code == 0:
 		return true // no status → transport-level failure (reset / DNS / timeout)
 	case code == 400:
-		// A provider content/safety refusal (e.g. OpenAI cyber_policy) is NOT
+		// Cyber policy/access errors already returned above. Other content
+		// refusals retain the existing pool policy. Such a refusal is NOT
 		// "identical everywhere": a non-refusing fallback model may well accept
 		// the same request, so fail over to it. Some gateways also report
 		// exhausted quota/credit as HTTP 400 rather than 402; that must fail

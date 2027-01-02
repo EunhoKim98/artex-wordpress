@@ -53,3 +53,15 @@ ARTEX는 OAuth 프로필의 추가 설정을 저장·테스트 경로에서 거�
 > 개인 Daybreak Blue 승인을 받은 계정을 공개 ChatGPT OAuth 방식으로 연결했습니다. 2027-01-02 `POST https://api.openai.com/v1/responses`에 `model:gpt-6-sol`, `access_programs.cyber:daybreak_blue`, `stream:true`, `store:false`를 지정한 짧은 연결 테스트는 완료되었으나 응답의 적용값이 `standard`입니다. 계정의 현재 자격과 해당 OAuth 클라이언트/워크스페이스 경로에서의 Daybreak 지원·권한 전달을 확인 부탁드립니다.
 
 토큰, API 키, 클라이언트 등록 비밀, 민감한 연구 프롬프트는 문서·Git·지원 문의에 포함하지 않는다.
+
+## 이후 채팅 실패 디버깅
+
+같은 날 `/chat`의 최근 실패 기록을 확인한 결과, 실제 오류는 OpenAI의 `This content was flagged for possible cybersecurity risk`였다. 활성 OAuth 모델·저장된 Blue 요청값·에이전트의 모델 지정 여부를 확인했고, 일반 대화 성공 기록도 존재했다. 저장된 프로필의 도구 없는 연결 테스트는 다시 `OK`와 실제 적용값 `standard`를 반환했다. 이는 네트워크 연결 실패를 고치는 작업과 구분해야 하는 제공자 정책·권한 문제다.
+
+상태 코드가 생략된 Responses 오류를 네트워크 장애처럼 취급하던 분류를 수정했다. `cyber_policy`와 알려진 Daybreak 접근 오류·동일한 정책 메시지는 `provider_policy_block`으로 안내한다. 같은 요청의 재전송, 작업 전체 재실행, Task 프로필 체인 이동, 풀의 대체 모델 전환을 중단하고 제공자 가용성 점수도 변경하지 않는다. 원문 오류를 함께 보존하고 LLM 설정에서 요청/실제 등급을 확인하도록 안내한다. 기존에 저장된 오류 기록은 과거 실행의 원문을 유지한다.
+
+회귀 검사에서는 오류 분류·원문 보존·가용성 점수 유지와 스트리밍/비스트리밍 재시도 중단을 확인했다. Task 호출을 명시적으로 세 번 실행해도 제공자 요청은 세 번뿐이고 프로필 체인 이동은 없었다. 분리된 PostgreSQL과 모의 TLS 서버에서 저장된 프로필, 전역 모델, Auto 대화, 모델을 지정한 Auto 대화의 네 경로가 모두 `daybreak_blue`를 전달하는 것도 확인했다. 관련 Go 검사와 DB 통합 검사는 모두 통과했으며 DB 검사에서 건너뛴 항목은 없었다. 이 검사는 외부 취약점 연구 요청을 재실행하지 않는다.
+
+수정본 Docker 이미지를 재빌드·재기동한 뒤 인증된 `/api/health`, `/api/ready`와 활성 모델 설정을 확인했다. ARTEX와 PostgreSQL·runner·WordPress 테스트베드가 정상 실행 중이며, 저장된 OAuth 프로필의 짧은 연결 테스트는 `OK`, 요청 `daybreak_blue`, 실제 `standard`, `confirmed:false`를 반환했다.
+
+이 수정은 거절 처리의 오류를 해결하며 **OpenAI의 정책 차단 자체를 해제하지 않는다**. Daybreak 권한이나 정책 결정을 바꾸기 위해 프롬프트·자격 증명·클라이언트 신원을 변경하거나 다른 모델로 우회하지 않는다. 계정의 현재 자격과 OAuth 연결 경로 지원 여부 확인은 여전히 필요하다.

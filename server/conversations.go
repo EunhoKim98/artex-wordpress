@@ -17,6 +17,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/artex/sidequestion"
 )
 
@@ -639,8 +640,13 @@ func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelC
 	if _, err := ca.Chat(gctx, c.AgentKey, sessionID, msg, maxTurns, maxDuration, webSearch, emit); err != nil {
 		finishReason = err.Error()
 		if ctx.Err() == nil {
+			detail := llmpolicy.ExplainAccessPolicyError(err)
+			summary := "(error: " + err.Error() + ")"
+			if llmpolicy.IsAccessPolicyError(err) {
+				summary = "provider_policy_block · 제공자 정책 차단 — LLM 설정에서 실제 적용 등급을 확인하세요"
+			}
 			_, _ = pg.AppendConvActivity(c.ID, db.Activity{Worker: c.AgentKey, Kind: "text", IsError: true,
-				Summary: "(error: " + err.Error() + ")", Detail: err.Error()})
+				Summary: summary, Detail: detail})
 		}
 	} else {
 		finishStatus, finishReason = "completed", ""

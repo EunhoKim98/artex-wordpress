@@ -430,6 +430,9 @@ func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionReque
 			resetLLMFailStreak(taskID, selection.profileID)
 			return msg, sr, total, nil
 		}
+		if llmpolicy.IsAccessPolicyError(callErr) {
+			return llm.Message{}, "", total, callErr
+		}
 		if selection.escalation.fallBack(ctx, callErr) {
 			continue // replay the same logical request on the normal profile
 		}
@@ -582,6 +585,10 @@ func streamTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest
 				}
 				return
 			}
+			if llmpolicy.IsAccessPolicyError(streamErr) {
+				yield(llm.StreamEvent{}, streamErr)
+				return
+			}
 			if selection.escalation.fallBack(ctx, streamErr) {
 				if !committed {
 					continue // nothing delivered: replay the same request on the normal profile
@@ -731,7 +738,7 @@ func isRetryableStreamError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if isQuotaExhaustedError(err) || llmpolicy.IsThinkingCompatibilityRetried(err) {
+	if isQuotaExhaustedError(err) || llmpolicy.IsThinkingCompatibilityRetried(err) || llmpolicy.IsAccessPolicyError(err) {
 		return false
 	}
 	s := strings.ToLower(err.Error())
