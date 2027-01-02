@@ -46,11 +46,11 @@ ARTEX는 OAuth 프로필의 추가 설정을 저장·테스트 경로에서 거�
 | 실제 화면 | Ego Lite에서 OAuth 형식 복원·Daybreak 선택·저장 성공. 연결 인증 탭의 저장된 모델 테스트가 **요청: daybreak_blue / 실제: standard** 표시 |
 | 저장 설정 | 기존 활성 `chatgpt` OAuth 프로필을 `gpt-6-sol` + `daybreak_blue` 요청으로 변경. 별도 API 키 프로필은 유지 |
 
-요청 전달·저장·표시는 수정되었지만 **현재 OAuth 연결의 Blue 적용은 확인되지 않았다**. 이 결과만으로 사용자의 개인 계정 승인 여부나 모든 OAuth 클라이언트의 지원 여부를 단정할 수는 없다. 승인된 개인 계정의 현재 자격과 이 연결 경로의 권한 전달을 추가 확인해야 한다. 바운티 연구 요청을 반복 실행하거나 실제 취약점 탐색 성공을 주장하지 않는다.
+요청 전달·저장·표시는 수정되었지만 **현재 ARTEX OAuth 연결의 Blue 적용은 확인되지 않았다**. 이 결과만으로 사용자의 개인 계정 승인 여부나 모든 OAuth 클라이언트의 지원 여부를 단정할 수는 없다. 아래 후속 검사에서 공식 Codex 로그인 경로의 Blue 가용성을 확인했으므로, 조사 대상은 ARTEX 연결 경로의 권한 전달 차이다. 바운티 연구 요청을 반복 실행하거나 실제 취약점 탐색 성공을 주장하지 않는다.
 
 지원 문의 시에는 아래와 같은 최소 재현 정보만 제공할 수 있다. 이 문서는 문의 초안이며 외부로 전송하지 않았다.
 
-> 개인 Daybreak Blue 승인을 받은 계정을 공개 ChatGPT OAuth 방식으로 연결했습니다. 2027-01-02 `POST https://api.openai.com/v1/responses`에 `model:gpt-6-sol`, `access_programs.cyber:daybreak_blue`, `stream:true`, `store:false`를 지정한 짧은 연결 테스트는 완료되었으나 응답의 적용값이 `standard`입니다. 계정의 현재 자격과 해당 OAuth 클라이언트/워크스페이스 경로에서의 Daybreak 지원·권한 전달을 확인 부탁드립니다.
+> 개인 Daybreak Blue 승인을 받은 계정을 공개 ChatGPT OAuth 방식으로 연결했습니다. 2027-01-02 `POST https://api.openai.com/v1/responses`에 `model:gpt-6-sol`, `access_programs.cyber:daybreak_blue`, `stream:true`, `store:false`를 지정한 짧은 연결 테스트는 완료되었으나 응답의 적용값이 `standard`입니다. 공식 Codex 로그인에서는 같은 모델의 `availableAccessPrograms.cyber`에 `daybreakBlue`가 있고 `daybreakAvailability`는 `available`입니다. ARTEX의 동적 OAuth 클라이언트 경로에서의 Daybreak 지원·권한 전달 차이를 확인 부탁드립니다.
 
 토큰, API 키, 클라이언트 등록 비밀, 민감한 연구 프롬프트는 문서·Git·지원 문의에 포함하지 않는다.
 
@@ -64,4 +64,12 @@ ARTEX는 OAuth 프로필의 추가 설정을 저장·테스트 경로에서 거�
 
 수정본 Docker 이미지를 재빌드·재기동한 뒤 인증된 `/api/health`, `/api/ready`와 활성 모델 설정을 확인했다. ARTEX와 PostgreSQL·runner·WordPress 테스트베드가 정상 실행 중이며, 저장된 OAuth 프로필의 짧은 연결 테스트는 `OK`, 요청 `daybreak_blue`, 실제 `standard`, `confirmed:false`를 반환했다.
 
-이 수정은 거절 처리의 오류를 해결하며 **OpenAI의 정책 차단 자체를 해제하지 않는다**. Daybreak 권한이나 정책 결정을 바꾸기 위해 프롬프트·자격 증명·클라이언트 신원을 변경하거나 다른 모델로 우회하지 않는다. 계정의 현재 자격과 OAuth 연결 경로 지원 여부 확인은 여전히 필요하다.
+이 수정은 거절 처리의 오류를 해결하며 **OpenAI의 정책 차단 자체를 해제하지 않는다**. Daybreak 권한이나 정책 결정을 바꾸기 위해 프롬프트·자격 증명·클라이언트 신원을 변경하거나 다른 모델로 우회하지 않는다. ARTEX의 OAuth 연결 경로와 공식 Codex 로그인 경로 사이의 차이는 아직 해결되지 않았다.
+
+## Codex 세션과 ARTEX 연결의 구분
+
+사용자가 현재 Codex 세션에서는 Daybreak가 활성화되어 있다고 알려 준 뒤, 설치된 공식 Codex CLI 0.180.0의 읽기 전용 `account/read`와 `model/list`를 확인했다. 인증 방식은 ChatGPT이며 `gpt-6-sol`과 `gpt-5.6-sol` 모두 `availableAccessPrograms.cyber: ["standard", "daybreakBlue"]`, `daybreakAvailability: "available"`을 반환했다. 이는 Codex 로그인에서 Blue를 사용할 수 있다는 증거다. 이 검사로 현재 대화 턴의 적용 상태를 직접 조회한 것은 아니다.
+
+ARTEX의 기존 grant로 공식 Responses 엔드포인트에 도구 없는 짧은 요청을 직접 보내는 검사도 실시했다. ARTEX SDK와 응답 해석 코드를 거치지 않은 `response.completed`에서도 요청은 `daybreak_blue`, 실제 반환값은 `standard`였다. 따라서 이 결과는 ARTEX 화면 표시만의 오류가 아니며, 계정의 Blue 미승인 증거도 아니다.
+
+공식 Codex 로그인과 ARTEX의 별도 동적 클라이언트 OAuth 등록은 서로 다른 연결이다. [공식 Codex Daybreak 연동 문서](https://help.openai.com/en/articles/20001607-using-daybreak-in-codex-cli)는 app-server에서 모델의 허용 프로그램을 읽고 턴별 `cyberAccessProgram`을 지정하는 방법을 설명한다. 현재 ARTEX는 그 경로를 사용하지 않고 자체 grant로 Responses를 직접 호출한다. 참고 저장소의 Codex 엔진 브리지도 기존 ARTEX OAuth 제공자를 경유하므로, 이름만 Codex 엔진으로 바꾸면 해결된다고 볼 수 없다. 이번 후속 검사에서는 로그인·토큰·모델·실행 엔진을 바꾸지 않았다.
